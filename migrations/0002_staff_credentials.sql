@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS staff_credentials (
+ email TEXT PRIMARY KEY,
+ token_hash TEXT NOT NULL UNIQUE CHECK(length(token_hash)=64),
+ created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(email) REFERENCES staff(email) ON DELETE CASCADE
+);
