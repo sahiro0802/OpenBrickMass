@@ -6,7 +6,7 @@ preview_urls = false
 [[d1_databases]]
 binding = "DB"
 database_name = "obm"
-database_id = "00000000-0000-0000-0000-000000000001"
+database_id = "26e815d8-a948-44be-a145-82e91ed86881"
 [vars]
 PUBLIC_ORIGIN = "https://openbrickmass.pages.dev"
 UNKNOWN_LIMIT = "50"

@@ -26,3 +26,7 @@ https://supabase.com/pricing
 https://supabase.com/docs/guides/storage/buckets/fundamentals
 https://creativecommons.org/publicdomain/zero/1.0/
 https://opensource.org/license/mit
+
+## Dashboard preflight (2026-12-19)
+D1 obm database provisioned, ID 26e815d8-a948-44be-a145-82e91ed86881. Initial SQL was applied **manually via console**, verified tables and trigger, so do not reapply 0001 to this database. Submissions are disabled (settings.submissions_open=0); measurements=0. FTD private storage bucket obm-evidence created, JPEG only, 2 MB bucket limit (worker uses lower limit), zero bucket policies.
+Pages Git integration: root directory pages, build command npm run build, output directory dist; root app uses Node 24. The Pages middleware denies all requests (503) unless a high-entropy preview password (secret OBM_PREVIEW_PASSWORD, at least 24 characters, username obm) is configured. Never set OBM_PUBLIC=1 until approval. Verify denial anonymously after deployment; protect admin with Cloudflare Access separately. Configure preview and production environments separately. No broad FTD service role key until risk resolved.
