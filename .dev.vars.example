@@ -1,0 +1,3 @@
+LOCAL_DEV=1
+LOCAL_ADMIN_TOKEN=change-this-local-only
+RATE_SECRET=local-testing-not-production

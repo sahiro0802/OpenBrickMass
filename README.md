@@ -1,2 +1,34 @@
-# OpenBrickMass
-Open community measurements of construction-brick masses.
+# OpenBrickMass (OBM)
+An independent, community-driven database of measured construction-brick masses. Not affiliated with LEGO Group.
+実物のブロック部品の重量を集める独立したオープンデータプロジェクトです。
+
+**Status: preflight / not deployed.** The production dataset is intentionally empty. No Studio-derived data. Tests use explicitly synthetic fixtures in throwaway in-memory SQLite only.
+
+## Features
+- No public accounts. Public submissions require original-measurement and CC0 consent.
+- English/Japanese UI; measurements grouped by part ID, color and variant.
+- Optional evidence; for unknown part IDs, a part photo and consent are required. Photos await staff clearance before community identification.
+- Private submission receipt; nickname opt-in and NFKC/case/space deduplication. Credit withdrawal via private receipt. Same nicknames may belong to different people; not verified identities.
+- 50 unresolved parts maximum by default, enforced by database trigger. Staff can change the cap and pause submissions.
+- Counts and contributor display unlock at 100 approved submissions. No rankings or payment.
+- D1 moderation, reports, audit events, roles (owner, admin, moderator, verifier). Cloudflare Access authenticates staff; anonymous contributor identities cannot be conclusively linked to staff.
+- JSON/CSV CC0 export of approved measurement fields only.
+
+## Local development
+Node.js 24+, npm. Use two terminals:
+    
+    npm ci
+    npm test
+    npm run build
+    npm run db:local
+    cp .dev.vars.example .dev.vars
+    npm run worker:dev
+    npm run dev
+
+Open http://localhost:5173. Local worker accepts a test-only admin token and skips CAPTCHA only for localhost. Local photo storage is not connected by default; photo roundtrip needs the controlled cloud test. Never use local token or LOCAL_DEV in production. Empty catalog initially: part IDs can be entered manually; verified catalog import is a separate release gate. No part weight import.
+
+## Production
+See [deployment checklist](docs/DEPLOYMENT.md). Do not create public preview URLs or publish repository without the owner's explicit approval. Code MIT, approved measurement data CC0 (see DATA_LICENSE.md).
+
+## Tests
+See [test report](docs/TEST-RESULTS.txt). SQLite adapter tests actual request handler in memory; no live D1/Storage/Turnstile/Access testing yet. UI smoke test supplied; local Chromium was unavailable in the execution environment.

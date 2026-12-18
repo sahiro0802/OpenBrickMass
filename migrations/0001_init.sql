@@ -1,0 +1,12 @@
+CREATE TABLE settings(key TEXT PRIMARY KEY,value TEXT NOT NULL);
+INSERT INTO settings VALUES('unknown_limit','50'),('submissions_open','1');
+CREATE TABLE staff(email TEXT PRIMARY KEY,role TEXT NOT NULL CHECK(role IN ('owner','admin','moderator','verifier')));
+CREATE TABLE measurements(id TEXT PRIMARY KEY, part_id TEXT, color TEXT NOT NULL, variant TEXT NOT NULL DEFAULT '', material TEXT NOT NULL DEFAULT '', quantity INTEGER NOT NULL CHECK(quantity>0), total_g REAL NOT NULL CHECK(total_g>0), resolution_g REAL NOT NULL CHECK(resolution_g>0), notes TEXT NOT NULL DEFAULT '', nickname TEXT, credit_key TEXT, evidence_key TEXT, part_photo_key TEXT, photo_cleared INTEGER NOT NULL DEFAULT 0, manage_hash TEXT NOT NULL, rate_key TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('pending','unidentified','approved','rejected','withdrawn')), confidence INTEGER NOT NULL DEFAULT 1 CHECK(confidence BETWEEN 1 AND 4), created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, reviewed_by TEXT, review_note TEXT, reviewed_at TEXT, original INTEGER NOT NULL CHECK(original=1), cc0 INTEGER NOT NULL CHECK(cc0=1));
+CREATE INDEX measurements_status_part ON measurements(status,part_id,color);
+CREATE INDEX measurements_rate ON measurements(rate_key,created_at);
+CREATE TABLE proposals(id TEXT PRIMARY KEY,measurement_id TEXT NOT NULL REFERENCES measurements(id),part_id TEXT NOT NULL,rate_key TEXT NOT NULL,created_at TEXT DEFAULT CURRENT_TIMESTAMP,UNIQUE(measurement_id,rate_key));
+CREATE TABLE reports(id TEXT PRIMARY KEY,measurement_id TEXT NOT NULL REFERENCES measurements(id),reason TEXT NOT NULL,rate_key TEXT NOT NULL,status TEXT DEFAULT 'open',created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE audit_logs(id INTEGER PRIMARY KEY AUTOINCREMENT,actor TEXT NOT NULL,action TEXT NOT NULL,target TEXT,details TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP);
+CREATE TABLE catalog(part_id TEXT PRIMARY KEY,name_en TEXT NOT NULL,name_ja TEXT,category TEXT,source TEXT NOT NULL,license TEXT NOT NULL,image_url TEXT);
+CREATE TABLE credit_hidden(credit_key TEXT PRIMARY KEY);
+CREATE TRIGGER limit_unknown BEFORE INSERT ON measurements WHEN NEW.status='unidentified' AND (SELECT count(*) FROM measurements WHERE status='unidentified') >= CAST((SELECT value FROM settings WHERE key='unknown_limit') AS INTEGER) BEGIN SELECT RAISE(ABORT,'unknown queue full'); END;

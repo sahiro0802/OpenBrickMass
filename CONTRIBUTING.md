@@ -1,0 +1,2 @@
+# Contributing / 貢献方法
+Measure your own clean, dry parts of the same design and color. Tare the scale, count the pieces, record total grams and resolution. Report material and variant if known. Optional photographs help reviewers; no personal details or people. Do not copy weights from Studio, BrickLink or other databases. Do not fabricate or guess weights. Unknown IDs need a part photo and public-display consent; staff check before community identification. Measurements are CC0, code contributions MIT. No compensation or rankings. Respect other contributors.

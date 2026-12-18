@@ -1,0 +1,21 @@
+
+> openbrickmass@0.1.0 test
+> node --test tests/*.test.mjs
+
+✔ unit validation, nickname normalization, export safety and roles (4.3197ms)
+✔ fresh database starts truly empty; stats and admin protected (25.854303ms)
+✔ submission consent, duplicate, unknown photo, secret and review lifecycle (57.818714ms)
+✔ 100 approved threshold and deduplicated credit (in-memory synthetic fixtures only) (10.994056ms)
+✔ unknown queue cap atomic trigger, photos stay private until staff clearance (12.090981ms)
+✔ submission pause and settings limit (5.005804ms)
+ℹ tests 6
+ℹ suites 0
+ℹ pass 6
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 658.442532
+
+Build: PASS. UI smoke: NOT RUN successfully (Chromium executable missing).
+Live integration: NOT RUN (cloud account and credentials unavailable).
