@@ -1,2 +1,2 @@
 # Security / セキュリティ
-Report suspected vulnerabilities privately to the project owner rather than posting exploit details in public issues. Do not probe FTD or Rigza systems. Never expose private codes or storage credentials. Before publication, configure a private reporting channel and confirm access controls. 
+Report suspected vulnerabilities privately to the project owner, not in public issues. Never expose submission codes, staff keys, or storage credentials. Do not test against production services without permission.

@@ -2,7 +2,7 @@
 An independent, community-driven database of measured construction-brick masses. Not affiliated with LEGO Group.
 実物のブロック部品の重量を集める独立したオープンデータプロジェクトです。
 
-**Status: preflight / not deployed.** The production dataset is intentionally empty. No Studio-derived data. Tests use explicitly synthetic fixtures in throwaway in-memory SQLite only.
+**Status: public alpha release candidate.** The hosted site is at https://openbrickmass.pages.dev/. The initial dataset is intentionally empty. No Studio-derived data. Automated tests use isolated in-memory SQLite fixtures; those fixtures are never published.
 
 ## Features
 - No public accounts. Public submissions require original-measurement and CC0 consent.
@@ -11,7 +11,7 @@ An independent, community-driven database of measured construction-brick masses.
 - Private submission receipt; nickname opt-in and NFKC/case/space deduplication. Credit withdrawal via private receipt. Same nicknames may belong to different people; not verified identities.
 - 50 unresolved parts maximum by default, enforced by database trigger. Staff can change the cap and pause submissions.
 - Counts and contributor display unlock at 100 approved submissions. No rankings or payment.
-- D1 moderation, reports, audit events, roles (owner, admin, moderator, verifier). Cloudflare Access authenticates staff; anonymous contributor identities cannot be conclusively linked to staff.
+- D1 moderation, reports, audit events, roles (owner, admin, moderator, verifier). Dedicated revocable staff keys authenticate staff; anonymous contributor identities cannot be conclusively linked to staff.
 - JSON/CSV CC0 export of approved measurement fields only.
 
 ## Local development
@@ -31,4 +31,4 @@ Open http://localhost:5173. Local worker accepts a test-only admin token and ski
 See [deployment checklist](docs/DEPLOYMENT.md). Do not create public preview URLs or publish repository without the owner's explicit approval. Code MIT, approved measurement data CC0 (see DATA_LICENSE.md).
 
 ## Tests
-See [test report](docs/TEST-RESULTS.txt). SQLite adapter tests actual request handler in memory; no live D1/Storage/Turnstile/Access testing yet. UI smoke test supplied; local Chromium was unavailable in the execution environment.
+Nine automated tests and production build pass. Live administrator authentication and private photo storage upload, download, anonymous-access denial, and cleanup were verified. Live submission of a genuine measured part remains to be verified. See [deployment checklist](docs/DEPLOYMENT.md).
