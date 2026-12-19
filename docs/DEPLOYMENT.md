@@ -15,3 +15,10 @@
 
 ## 2026-12-19 release-candidate checks
 Nine isolated tests pass and production build passes. Live owner authentication succeeded. Live storage probe upload/read, private access enforcement, and removal verified; deletion is checked against authenticated object metadata rather than potentially cached bytes. Initial production data is empty; no fake weights registered. End-to-end genuine measurement submission is deferred until measuring equipment is available.
+
+## Review remediation
+- Pages project uses the canonical `pages/functions/` directory; the redundant root-level Pages function and config have been removed. The SPA uses Pages' default history fallback; the invalid catch-all redirect rule was removed.
+- Security headers are applied by the Pages middleware for HTML served through Functions and mirrored in public/_headers for static assets. CSP permits only same-origin scripts and the Cloudflare Turnstile and Web Analytics script/connection/frame hosts. Inline styles are allowed for widget compatibility, but inline scripts and eval are not.
+- Admin queue uses 25-record server-side pages; status filters, separately paged reports and page-scoped proposals. Offset pagination is bounded, with deterministic ordering; for very large datasets monitor D1 read quotas and consider indexed cursor pagination.
+- Owner token remains unchanged. A longer random owner token (32 bytes recommended) is an optional owner-controlled rotation, not a migration requirement.
+- UI smoke: install Python Playwright and a Chromium browser, then run `python tests/ui_smoke.py` (or set `OBM_CHROMIUM` to an installed Chromium executable). All data in tests is isolated.

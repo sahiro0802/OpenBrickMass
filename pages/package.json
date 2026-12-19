@@ -1,1 +1,1 @@
-{"name":"obm-pages","private":true,"scripts":{"build":"cd .. && npm ci && npm run build && cp -R dist pages/dist"}}
+{"name":"obm-pages","private":true,"type":"module","scripts":{"build":"cd .. && npm ci && npm run build && cp -R dist pages/dist"}}

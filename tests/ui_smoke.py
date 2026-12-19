@@ -1,28 +1,68 @@
-"""Render built app against empty API stubs. No measurements persist."""
+"""Test built SPA under CSP with isolated in-browser API stubs only."""
 from pathlib import Path
 from playwright.sync_api import sync_playwright
-import json,mimetypes
+import mimetypes, os
+from urllib.parse import urlsplit, parse_qs
 dist=Path(__file__).resolve().parents[1]/'dist'
+policy=next(x.split(': ',1)[1] for x in (dist/'_headers').read_text().splitlines() if 'Content-Security-Policy:' in x)
 with sync_playwright() as p:
-    browser=p.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox','--disable-dev-shm-usage'])
+    browser=p.chromium.launch(executable_path=os.environ.get('OBM_CHROMIUM') or None,args=['--no-sandbox','--disable-dev-shm-usage'])
     page=browser.new_page(viewport={'width':1440,'height':900})
-    errors=[]
+    errors=[]; writes=[]
     page.on('pageerror', lambda e: errors.append(str(e)))
     def route(r):
-        path=r.request.url.split('obm.test',1)[1].split('?',1)[0]
+        parsed=urlsplit(r.request.url); path=parsed.path; query=parse_qs(parsed.query)
+        if parsed.hostname!='obm.test':
+            r.abort();return
         if path.startswith('/api/'):
+            if r.request.method=='POST':
+                writes.append(path);r.fulfill(json={'ok':True});return
             value={'visible':False} if path=='/api/stats' else {'local':True,'siteKey':'','photos':False} if path=='/api/config' else []
+            if path=='/api/admin/queue':
+                state=query.get('status',['pending'])[0]
+                n=int(query.get('page',['1'])[0])
+                row={'id':'fixture-'+str(n),'part_id':'FIXTURE','color':'Red','weight_g':1,'quantity':1,'total_g':1,'status':state,'notes':'isolated fixture'}
+                value={'role':'owner','measurements':[row],'proposals':[],'reports':[],'hasNext':n==1,'reportsHasNext':False,'settings':{'unknown_limit':'50'}}
             r.fulfill(json=value)
         else:
-            path=dist/path.lstrip('/')
-            if not path.is_file():path=dist/'index.html'
-            r.fulfill(body=path.read_bytes(),content_type=mimetypes.guess_type(path)[0] or 'application/octet-stream')
-    page.route('http://obm.test/**',route)
+            asset=dist/path.lstrip('/')
+            if not asset.is_file():asset=dist/'index.html'
+            headers={'Content-Security-Policy':policy} if asset.suffix=='.html' else {}
+            r.fulfill(body=asset.read_bytes(),content_type=mimetypes.guess_type(asset)[0] or 'application/octet-stream',headers=headers)
+    page.route('**/*',route)
     page.goto('http://obm.test/')
     page.get_by_role('heading',name='Every brick. Measured together.').wait_for()
-    page.screenshot(path='/tmp/obm-home.png')
+    page.evaluate("window.obmNavigationMarker=1")
+    page.get_by_placeholder('Search by part number or name…').fill('テスト')
+    page.get_by_role('button',name='Search').click()
+    page.get_by_placeholder('Search part number or name').wait_for()
+    assert page.get_by_placeholder('Search part number or name').input_value()=='テスト'
+    page.get_by_role('link',name='Guide',exact=True).click()
+    page.get_by_role('heading',name='Measurement guide').wait_for()
+    page.get_by_role('link',name='Database',exact=True).click()
+    assert page.get_by_placeholder('Search part number or name').input_value()==''
+    assert page.evaluate('window.obmNavigationMarker')==1
+    page.goto('http://obm.test/admin')
+    page.get_by_label('Staff access key').fill('fixture-only')
+    page.get_by_role('button',name='Connect').click()
+    page.get_by_role('button',name='Approve',exact=True).wait_for()
+    page.once('dialog',lambda dialog: dialog.dismiss())
+    page.get_by_role('button',name='Approve',exact=True).click()
+    assert not writes
+    page.get_by_role('button',name='Next',exact=True).click()
+    page.get_by_text('Page 2 · 1 records').wait_for()
+    page.get_by_role('button',name='Previous',exact=True).click()
+    page.get_by_text('Page 1 · 1 records').wait_for()
+    page.get_by_label('Status',exact=True).select_option('approved')
+    page.get_by_role('button',name='Withdraw',exact=True).wait_for()
+    page.once('dialog',lambda dialog: dialog.dismiss())
+    page.get_by_role('button',name='Withdraw',exact=True).click()
+    assert not writes
+    page.get_by_role('link',name='Check submission',exact=True).click()
+    page.once('dialog',lambda dialog: dialog.dismiss())
+    page.get_by_role('button',name='Remove my nickname').click()
+    assert not writes
     page.get_by_role('button',name='日本語').click()
-    page.get_by_role('heading',name='すべての部品を。 みんなで測る。').wait_for()
     page.get_by_role('link',name='投稿',exact=True).click()
     page.get_by_role('heading',name='測定データを投稿').wait_for()
     page.get_by_label('部品番号（任意）').fill('TEST')
@@ -30,8 +70,7 @@ with sync_playwright() as p:
     page.get_by_label('合計重量 (g)').fill('12')
     assert page.locator('.calculated strong').inner_text().startswith('3')
     page.set_viewport_size({'width':390,'height':844})
-    page.screenshot(path='/tmp/obm-mobile.png',full_page=True)
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert not errors,errors
     browser.close()
-print('PASS: desktop, JP toggle, submit form calculation, mobile overflow, no JS errors (stub API)')
+print('PASS: SPA navigation, search reset, admin filters/paging, three confirmation cancellations, Japanese form, mobile overflow, CSP, no JS errors (stub API)')
