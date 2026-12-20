@@ -1,3 +1,4 @@
+import { colors, contributionLink, partCandidate, readPrefill, copyReceipt } from "./contribution";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import "./style.css";
@@ -15,24 +16,63 @@ const post = (p: string, d: any, headers: Record<string, string> = {}) =>
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(d),
   });
-const colors = [
-  "unknown",
-  "Black",
-  "White",
-  "Light Bluish Gray",
-  "Dark Bluish Gray",
-  "Light Gray",
-  "Dark Gray",
-  "Red",
-  "Blue",
-  "Yellow",
-  "Green",
-  "Tan",
-  "Orange",
-  "Brown",
-  "Transparent",
-  "Other",
-];
+const colorSwatches: Record<string, string> = {
+  unknown: "repeating-linear-gradient(45deg,#c9cec0 0 4px,#f4f4ef 4px 8px)",
+  Black: "#1b1b1b",
+  White: "#ffffff",
+  "Light Bluish Gray": "#a0a5a9",
+  "Dark Bluish Gray": "#6c6e68",
+  "Light Gray": "#9ba19d",
+  "Dark Gray": "#635f61",
+  Red: "#c91a09",
+  Blue: "#0055bf",
+  Yellow: "#f2cd37",
+  Green: "#237841",
+  Tan: "#e4cd9e",
+  Orange: "#fe8a18",
+  Brown: "#582a12",
+  Transparent:
+    "repeating-conic-gradient(#d8dcd2 0% 25%,#ffffff 0% 50%) 0 0/8px 8px",
+  Other: "linear-gradient(90deg,#c91a09,#f2cd37,#237841,#0055bf)",
+};
+const ColorSwatch = ({ color }: { color: string }) => (
+  <span
+    className="swatch"
+    aria-hidden="true"
+    style={{ background: colorSwatches[color] ?? "#c9cec0" }}
+  />
+);
+function CopyButton({
+  value,
+  label,
+  copiedLabel,
+  failedLabel,
+}: {
+  value: string;
+  label: string;
+  copiedLabel: string;
+  failedLabel: string;
+}) {
+  const [status, setStatus] = useState<"idle" | "busy" | "ok" | "failed">("idle");
+  useEffect(() => {
+    if (status !== "ok") return;
+    const timer = setTimeout(() => setStatus("idle"), 2000);
+    return () => clearTimeout(timer);
+  }, [status]);
+  async function copy() {
+    setStatus("busy");
+    setStatus((await copyReceipt(value)) ? "ok" : "failed");
+  }
+  return (
+    <div>
+      <button type="button" className="secondary copy-btn" onClick={copy}
+        disabled={status === "busy"} aria-live="polite">
+        {status === "ok" ? copiedLabel : label}
+      </button>
+      {status === "failed" && <p role="alert" className="error">{failedLabel}</p>}
+    </div>
+  );
+}
 const nav = [
   ["/", "Home", "ホーム"],
   ["/database", "Database", "データベース"],
@@ -44,7 +84,7 @@ const nav = [
 const text = (l: Lang, en: string, ja: string) => (l === "en" ? en : ja);
 const Logo = () => (
   <span className="logo">
-    <img src="/favicon.svg" alt="" />
+    <img src="/favicon.svg" alt="" width="34" height="34" />
     <span className="wordmark">
       OpenBrick<span>Mass</span>
     </span>
@@ -139,27 +179,36 @@ function Layout() {
   const config = useData("/config");
   return (
     <>
+      <a className="skip-link" href="#main">
+        {t("Skip to content", "本文へ移動")}
+      </a>
       <header>
         <div className="navwrap">
           <a href="/">
             <Logo />
           </a>
-          <nav>
+          <nav aria-label={t("Primary", "メインナビゲーション")}>
             {nav.map(([p, en, ja]) => (
-              <a key={p} href={p} className={path === p ? "active" : ""}>
+              <a
+                key={p}
+                href={p}
+                className={path === p ? "active" : ""}
+                aria-current={path === p ? "page" : undefined}
+              >
                 {t(en, ja)}
               </a>
             ))}
           </nav>
           <button
             className="language"
+            aria-label={t("日本語に切り替え", "Switch to English")}
             onClick={() => L(lang === "en" ? "ja" : "en")}
           >
             {lang === "en" ? "日本語" : "EN"} <span>⇄</span>
           </button>
         </div>
       </header>
-      <main key={url}>
+      <main key={url} id="main">
         {path === "/" ? (
           <Home lang={lang} link={link} stats={stats.data} />
         ) : path === "/database" ? (
@@ -238,28 +287,8 @@ function Home({
               "みんなで実測するブロック部品の重量データベース。誰もが、どんなプロジェクトにも自由に使えます。",
             )}
           </p>
-          <form
-            className="searchhero"
-            onSubmit={(e) => {
-              e.preventDefault();
-              link(
-                "/database" +
-                  (q.trim() ? "?q=" + encodeURIComponent(q.trim()) : ""),
-              );
-            }}
-          >
-            <input
-              value={q}
-              onChange={(e) => Q(e.target.value)}
-              placeholder={t(
-                "Search by part number or name…",
-                "部品番号・名称で検索…",
-              )}
-            />
-            <button type="submit">{t("Search", "検索")} →</button>
-          </form>
           <div className="hero-actions">
-            <button onClick={() => link("/contribute")}>
+            <button className="hero-cta" onClick={() => link("/contribute")}>
               {t("Contribute a measurement", "測定データを投稿")} ↗
             </button>
             <a href="/api/export.json">
@@ -273,10 +302,42 @@ function Home({
             )}{" "}
             <a href="/guide">{t("Measurement guide →", "測定ガイド →")}</a>
           </p>
+          <div className="hero-search">
+            <span className="hero-search-label">
+              {t("Look up a measured part", "測定済みの部品を探す")}
+            </span>
+            <form
+              className="searchhero"
+              onSubmit={(e) => {
+                e.preventDefault();
+                link(
+                  "/database" +
+                    (q.trim() ? "?q=" + encodeURIComponent(q.trim()) : ""),
+                );
+              }}
+            >
+              <input
+                name="q"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label={t("Search by part number or name", "部品番号・名称で検索")}
+                value={q}
+                onChange={(e) => Q(e.target.value)}
+                placeholder={t(
+                  "Search by part number or name…",
+                  "部品番号・名称で検索…",
+                )}
+              />
+              <button type="submit" className="secondary">
+                {t("Search", "検索")} →
+              </button>
+            </form>
+          </div>
         </div>
         <div className="hero-art" aria-hidden="true">
           <div className="art-label">
-            MASS / g <span>01—OBM</span>
+            <span>SCALE — MASS / g</span>
+            <span>OBM-01</span>
           </div>
           <div className="platform">
             <div className="brick b1">
@@ -299,8 +360,18 @@ function Home({
             </div>
           </div>
           <div className="art-bottom">
-            <span>01 / MEASURE</span>
-            <span>02 / SHARE</span>
+            <span>
+              <b>PART</b> ______
+            </span>
+            <span>
+              <b>COLOR</b> ______
+            </span>
+            <span>
+              <b>QTY</b> __
+            </span>
+            <span>
+              <b>MASS</b> ______ g
+            </span>
           </div>
         </div>
       </section>
@@ -332,22 +403,22 @@ function Home({
         <div className="cards">
           {[
             [
-              t("Explore the data", "データを見る"),
-              t(
-                "Search measured part weights by ID and color.",
-                "部品番号や色で検索できます。",
-              ),
-              "/database",
-              "⌕",
-            ],
-            [
               t("Contribute a weight", "重量を投稿する"),
               t(
                 "No account required. Even one measurement helps.",
                 "登録不要。たった一つの測定でも役立ちます。",
               ),
               "/contribute",
-              "⚖",
+              t("Weigh", "測る"),
+            ],
+            [
+              t("Explore the data", "データを見る"),
+              t(
+                "Search measured part weights by ID and color.",
+                "部品番号や色で検索できます。",
+              ),
+              "/database",
+              t("Search", "検索"),
             ],
             [
               t("Identify a part", "部品を特定する"),
@@ -356,14 +427,14 @@ function Home({
                 "不明な部品を特定して協力できます。",
               ),
               "/identify",
-              "⊞",
+              t("Identify", "特定する"),
             ],
           ].map(([h, d, p, i]) => (
             <a key={p} className="feature" href={p}>
-              <span className="feature-icon">{i}</span>
+              <span className="feature-icon" aria-hidden="true">{i}</span>
               <h3>{h}</h3>
               <p>{d}</p>
-              <span className="arrow">↗</span>
+              <span className="arrow" aria-hidden="true">↗</span>
             </a>
           ))}
         </div>
@@ -449,9 +520,15 @@ function Database({ lang }: { lang: Lang }) {
         <input
           value={q}
           onChange={(e) => Q(e.target.value)}
+          aria-label={t("Search part number or name", "部品番号・名称で検索")}
           placeholder={t("Search part number or name", "部品番号・名称で検索")}
         />
-        <select value={color} onChange={(e) => C(e.target.value)}>
+        {color && <ColorSwatch color={color} />}
+        <select
+          value={color}
+          onChange={(e) => C(e.target.value)}
+          aria-label={t("Filter by color", "色で絞り込み")}
+        >
           <option value="">{t("All colors", "すべての色")}</option>
           {colors.map((c) => (
             <option key={c}>{c}</option>
@@ -469,12 +546,90 @@ function Database({ lang }: { lang: Lang }) {
       ) : !data ? (
         <p>{t("Loading…", "読み込み中…")}</p>
       ) : !groups.length ? (
-        <Empty
-          message={t(
-            "No approved measurements yet. Be the first to contribute.",
-            "承認済み測定はまだありません。ぜひ最初の投稿をお願いします。",
-          )}
-        />
+        q.trim() ? (
+          <div className="recruit">
+            <p className="recruit-eyebrow">
+              {t(
+                "Measurements wanted for this part",
+                "この部品の測定データを募集中です",
+              )}
+            </p>
+            <p className="recruit-part">
+              {partCandidate(q) ? t("Part", "部品番号") : t("Search", "検索語")} <strong>{q.trim()}</strong>
+              {color && (
+                <>
+                  {" "}
+                  <ColorSwatch color={color} /> {color}
+                </>
+              )}
+            </p>
+            <p>
+              {t(
+                "No approved measurement for this search yet. Do you have this part? Help with the first measurement.",
+                "この検索に合う承認済み測定はまだありません。この部品をお持ちですか？ 最初の測定にご協力ください。",
+              )}
+            </p>
+            <div className="recruit-actions">
+              <a
+                className="btn hero-cta"
+                href={contributionLink(q, color)}
+              >
+                {t(
+                  "Contribute this part's weight",
+                  "この部品の重量を投稿する",
+                )}{" "}
+                →
+              </a>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => {
+                  Q("");
+                  C("");
+                }}
+              >
+                {t("Clear search", "検索をクリア")}
+              </button>
+            </div>
+          </div>
+        ) : color ? (
+          <div className="recruit">
+            <p>
+              <ColorSwatch color={color} />{" "}
+              {t(
+                `No approved measurements in ${color} yet.`,
+                `${color} の承認済み測定はまだありません。`,
+              )}
+            </p>
+            <div className="recruit-actions">
+              <a className="btn" href={contributionLink("", color)}>
+                {t("Contribute a measurement", "測定データを投稿")} →
+              </a>
+              <button
+                type="button"
+                className="secondary"
+                onClick={() => C("")}
+              >
+                {t("Show all colors", "すべての色を表示")}
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="recruit">
+            <p>
+              {t(
+                "No approved measurements yet. Be the first to contribute.",
+                "承認済み測定はまだありません。ぜひ最初の投稿をお願いします。",
+              )}
+            </p>
+            <div className="recruit-actions">
+              <a className="btn hero-cta" href="/contribute">
+                {t("Contribute the first measurement", "最初の測定を投稿する")}{" "}
+                →
+              </a>
+            </div>
+          </div>
+        )
       ) : (
         <div className="tablewrap">
           <table>
@@ -498,7 +653,8 @@ function Database({ lang }: { lang: Lang }) {
                       <strong>{g[0].part_id}</strong>
                     </td>
                     <td>
-                      {g[0].color} {g[0].variant}
+                      <ColorSwatch color={g[0].color} /> {g[0].color}{" "}
+                      {g[0].variant}
                     </td>
                     <td>{Number(med.toPrecision(7))}</td>
                     <td>
@@ -520,6 +676,20 @@ function Database({ lang }: { lang: Lang }) {
             </tbody>
           </table>
         </div>
+      )}
+      {groups.length > 0 && q.trim() && (
+        <p className="recruit-strip">
+          {t(
+            "Not the part or color you meant?",
+            "探している部品・色がありませんか？",
+          )}{" "}
+          <a href={contributionLink(q, color)}>
+            {t(
+              "Contribute a measurement for it →",
+              "その部品の測定を投稿する →",
+            )}
+          </a>
+        </p>
       )}
       <p className="subtle">
         {t(
@@ -602,11 +772,12 @@ async function convert(f: File) {
 }
 function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
   const t = (a: string, b: string) => text(lang, a, b);
-  const [part, P] = useState(""),
-    [color, C] = useState("unknown"),
+  const [initial] = useState(() => readPrefill(location.search));
+  const [part, P] = useState(initial.part),
+    [color, C] = useState(initial.color),
     [quantity, Q] = useState(""),
     [mass, M] = useState(""),
-    [res, R] = useState("0.01"),
+    [res, R] = useState(""),
     [variant, V] = useState(""),
     [material, Mat] = useState(""),
     [notes, N] = useState(""),
@@ -621,12 +792,83 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
     [busy, B] = useState(false),
     [error, E] = useState(""),
     [receipt, S] = useState<Row | null>(null),
-    [catalog, Cat] = useState(false);
+    [catalog, Cat] = useState(false),
+    [submitted, setSubmitted] = useState(0),
+    [formKey, setFormKey] = useState(0);
   const found = useData("/catalog?q=" + encodeURIComponent(part));
   const weight =
     Number(quantity) > 0 && Number(mass) > 0
       ? Number((Number(mass) / Number(quantity)).toPrecision(6))
       : null;
+  const missing: string[] = [];
+  if (!(Number(quantity) >= 1))
+    missing.push(t("Enter the quantity.", "測定個数を入力してください。"));
+  if (!(Number(mass) > 0))
+    missing.push(t("Enter the total mass.", "合計重量を入力してください。"));
+  if (!res)
+    missing.push(
+      t(
+        "Select your scale resolution.",
+        "はかりの最小表示を選択してください。",
+      ),
+    );
+  else if (Number(mass) > 0 && Number(mass) < Number(res))
+    missing.push(
+      t(
+        "Total mass is smaller than the scale resolution. Weigh more parts together.",
+        "合計重量が最小表示より小さいです。複数個まとめて測ってください。",
+      ),
+    );
+  if (!part.trim() && !photo)
+    missing.push(
+      t(
+        "Enter a part number, or add a part photo.",
+        "部品番号を入力するか、部品写真を添付してください。",
+      ),
+    );
+  if (!part.trim() && !photoPublic)
+    missing.push(
+      t(
+        "Consent to displaying the part photo for identification.",
+        "部品特定のための写真公開に同意してください。",
+      ),
+    );
+  if (!original)
+    missing.push(
+      t(
+        "Confirm this is your own real measurement.",
+        "自分で実測したデータであることを確認してください。",
+      ),
+    );
+  if (!cc0)
+    missing.push(
+      t("Consent to CC0 publication.", "CC0での公開に同意してください。"),
+    );
+  if (config && !config.local && !token)
+    missing.push(
+      t("Complete the spam check.", "迷惑投稿対策の確認を完了してください。"),
+    );
+  function continueContributing() {
+    // Keep nickname, credit choice and scale resolution for the next part.
+    P("");
+    C("unknown");
+    Q("");
+    M("");
+    V("");
+    Mat("");
+    N("");
+    O(false);
+    L(false);
+    Ph(null);
+    Pr(null);
+    PP(false);
+    T("");
+    E("");
+    Cat(false);
+    S(null);
+    setFormKey((k) => k + 1);
+    scrollTo(0, 0);
+  }
   async function send(e: React.FormEvent) {
     e.preventDefault();
     B(true);
@@ -655,6 +897,7 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
       if (photo) f.set("part_photo", await convert(photo), "part.jpg");
       if (proof) f.set("evidence", await convert(proof), "evidence.jpg");
       S(await api("/submit", { method: "POST", body: f }));
+      setSubmitted((n) => n + 1);
     } catch (e: any) {
       E(e.message);
       window.turnstile?.reset();
@@ -676,14 +919,41 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
           )}
         />
         <div className="panel">
-          <p>
-            ID: <code>{receipt.id}</code>
+          <div className="receipt-row">
+            <span>
+              ID: <code>{receipt.id}</code>
+            </span>
+            <CopyButton
+              value={String(receipt.id)}
+              label={t("Copy ID", "IDをコピー")}
+              copiedLabel={t("Copied", "コピーしました")}
+              failedLabel={t("Copy failed. Select and copy the text manually.", "コピーできませんでした。文字を選択して手動でコピーしてください。")}
+            />
+          </div>
+          <div className="receipt-row">
+            <span>
+              {t("Private code", "秘密コード")}:{" "}
+              <code className="break">{receipt.secret}</code>
+            </span>
+            <CopyButton
+              value={String(receipt.secret)}
+              label={t("Copy code", "コードをコピー")}
+              copiedLabel={t("Copied", "コピーしました")}
+              failedLabel={t("Copy failed. Select and copy the text manually.", "コピーできませんでした。文字を選択して手動でコピーしてください。")}
+            />
+          </div>
+          <div className="receipt-actions">
+            <button className="hero-cta" onClick={continueContributing}>
+              {t("Measure another part", "続けて別の部品を投稿")} →
+            </button>
+            <a href="/status">{t("Check status", "投稿状況を確認")} →</a>
+          </div>
+          <p className="subtle">
+            {t(
+              `Submitted ${submitted} this session. Your nickname and scale resolution carry over.`,
+              `今回 ${submitted} 件投稿しました。ニックネームとはかりの最小表示は引き継がれます。`,
+            )}
           </p>
-          <p>
-            {t("Private code", "秘密コード")}:{" "}
-            <code className="break">{receipt.secret}</code>
-          </p>
-          <a href="/status">{t("Check status", "投稿状況を確認")} →</a>
         </div>
       </>
     );
@@ -696,7 +966,15 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
           "アカウント登録は不要です。実物を測定し、はかりの最小表示を記録してください。",
         )}
       />
-      <form className="formgrid" onSubmit={send}>
+      {submitted > 0 && (
+        <p className="notice session-note">
+          {t(
+            `${submitted} submitted this session. Nickname and scale resolution are kept — just measure the next part.`,
+            `今回 ${submitted} 件投稿済みです。ニックネームと最小表示は保持されているので、次の部品を測るだけです。`,
+          )}
+        </p>
+      )}
+      <form className="formgrid" key={formKey} onSubmit={send}>
         <div className="panel">
           <h2>{t("Part details", "部品情報")}</h2>
           <label>
@@ -744,11 +1022,14 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
           )}
           <label>
             {t("Color", "色")}
-            <select value={color} onChange={(e) => C(e.target.value)}>
-              {colors.map((c) => (
-                <option key={c}>{c}</option>
-              ))}
-            </select>
+            <span className="color-select">
+              <ColorSwatch color={color} />
+              <select value={color} onChange={(e) => C(e.target.value)}>
+                {colors.map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </span>
           </label>
           <label>
             {t("Variant (optional)", "金型・形状の違い（任意）")}
@@ -798,7 +1079,10 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
           </div>
           <label>
             {t("Scale resolution (g)", "はかりの最小表示 (g)")}
-            <select value={res} onChange={(e) => R(e.target.value)}>
+            <select required value={res} onChange={(e) => R(e.target.value)}>
+              <option value="" disabled>
+                {t("Select scale resolution", "最小表示を選択")}
+              </option>
               {["0.001", "0.01", "0.1", "1"].map((x) => (
                 <option key={x}>{x}</option>
               ))}
@@ -899,15 +1183,17 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
               {error}
             </p>
           )}
-          <button
-            disabled={
-              busy ||
-              !original ||
-              !cc0 ||
-              (!part.trim() && (!photo || !photoPublic)) ||
-              (!config?.local && !token)
-            }
-          >
+          {!busy && missing.length > 0 && (
+            <div className="missing" aria-live="polite">
+              <strong>{t("Before you can submit:", "投稿するには：")}</strong>
+              <ul>
+                {missing.map((m) => (
+                  <li key={m}>{m}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+          <button disabled={busy || missing.length > 0}>
             {busy
               ? t("Submitting…", "送信中…")
               : t("Submit measurement", "測定データを投稿")}{" "}
@@ -1139,6 +1425,69 @@ function Info({ lang, path }: { lang: Lang; path: string }) {
         {guide ? (
           <>
             <h2>{t("How to measure", "測定方法")}</h2>
+            <div className="guide-figures">
+              <figure>
+                <svg viewBox="0 0 160 90" aria-hidden="true">
+                  <g fill="#c91a09">
+                    <rect x="18" y="34" width="56" height="26" rx="4" />
+                    <rect x="86" y="34" width="56" height="26" rx="4" />
+                  </g>
+                  <g fill="#ffffff55">
+                    <circle cx="32" cy="47" r="6" />
+                    <circle cx="60" cy="47" r="6" />
+                    <circle cx="100" cy="47" r="6" />
+                    <circle cx="128" cy="47" r="6" />
+                  </g>
+                  <path
+                    d="M74 47h12M80 41v12"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <figcaption>
+                  {t("Same part, same color", "同じ品番・同じ色")}
+                </figcaption>
+              </figure>
+              <figure>
+                <svg viewBox="0 0 160 90" aria-hidden="true">
+                  <rect x="28" y="52" width="104" height="26" rx="6" fill="#2c3531" />
+                  <rect x="38" y="42" width="84" height="14" rx="3" fill="#e8eae2" stroke="#a9b2a2" />
+                  <path d="M52 42l8-18h40l8 18" fill="none" stroke="currentColor" strokeWidth="3" />
+                  <rect x="92" y="62" width="32" height="11" rx="2" fill="#d9e7c3" />
+                  <text x="108" y="71" textAnchor="middle" fontSize="9" fontFamily="monospace" fill="#2c4426">
+                    0.00
+                  </text>
+                </svg>
+                <figcaption>
+                  {t("Level surface, tare to zero", "水平な場所でゼロに")}
+                </figcaption>
+              </figure>
+              <figure>
+                <svg viewBox="0 0 160 90" aria-hidden="true">
+                  <g fill="#0055bf">
+                    <rect x="14" y="30" width="34" height="20" rx="3" />
+                    <rect x="14" y="56" width="34" height="20" rx="3" />
+                    <rect x="54" y="43" width="34" height="20" rx="3" />
+                  </g>
+                  <text x="104" y="42" fontSize="15" fontFamily="monospace" fill="currentColor">
+                    ×10
+                  </text>
+                  <path
+                    d="M100 56h46M100 66h46M100 76h30"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                  />
+                </svg>
+                <figcaption>
+                  {t(
+                    "Count, weigh together, record",
+                    "個数を数えて、まとめて測って記録",
+                  )}
+                </figcaption>
+              </figure>
+            </div>
             <ol>
               <li>
                 {t(
