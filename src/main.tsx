@@ -1,6 +1,7 @@
-import { colors, contributionLink, partCandidate, readPrefill, copyReceipt } from "./contribution";
 import React, { useEffect, useState, useRef } from "react";
 import { createRoot } from "react-dom/client";
+import "./liquid-glass.css";
+import LiquidGlass from "./liquid-glass.ts";
 import "./style.css";
 type Row = Record<string, any>;
 type Lang = "en" | "ja";
@@ -16,6 +17,24 @@ const post = (p: string, d: any, headers: Record<string, string> = {}) =>
     headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(d),
   });
+const colors = [
+  "unknown",
+  "Black",
+  "White",
+  "Light Bluish Gray",
+  "Dark Bluish Gray",
+  "Light Gray",
+  "Dark Gray",
+  "Red",
+  "Blue",
+  "Yellow",
+  "Green",
+  "Tan",
+  "Orange",
+  "Brown",
+  "Transparent",
+  "Other",
+];
 const colorSwatches: Record<string, string> = {
   unknown: "repeating-linear-gradient(45deg,#c9cec0 0 4px,#f4f4ef 4px 8px)",
   Black: "#1b1b1b",
@@ -35,6 +54,43 @@ const colorSwatches: Record<string, string> = {
     "repeating-conic-gradient(#d8dcd2 0% 25%,#ffffff 0% 50%) 0 0/8px 8px",
   Other: "linear-gradient(90deg,#c91a09,#f2cd37,#237841,#0055bf)",
 };
+const colorLabelsJa: Record<string, string> = {
+  unknown: "不明",
+  Black: "黒",
+  White: "白",
+  "Light Bluish Gray": "明るい青みグレー",
+  "Dark Bluish Gray": "暗い青みグレー",
+  "Light Gray": "明るいグレー",
+  "Dark Gray": "暗いグレー",
+  Red: "赤",
+  Blue: "青",
+  Yellow: "黄",
+  Green: "緑",
+  Tan: "タン",
+  Orange: "オレンジ",
+  Brown: "茶",
+  Transparent: "透明",
+  Other: "その他",
+};
+const colorLabel = (l: Lang, c: string) =>
+  l === "ja" ? (colorLabelsJa[c] ?? c) : c;
+// Same shape the server accepts (worker/core.ts partPattern), plus at least
+// one digit so name searches like "タイヤ" or "tire" are not carried over
+// as if they were part numbers.
+const partPattern = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,63}$/;
+const looksLikePartId = (value: string) => {
+  const v = value.trim();
+  return partPattern.test(v) && /[0-9]/.test(v);
+};
+// Search -> contribute handoff: carry the part number only when the search
+// term actually looks like one, and carry the selected color filter.
+const contributeHref = (q: string, color: string) => {
+  const params = new URLSearchParams();
+  if (looksLikePartId(q)) params.set("part", q.trim());
+  if (color && colors.includes(color)) params.set("color", color);
+  const qs = params.toString();
+  return "/contribute" + (qs ? "?" + qs : "");
+};
 const ColorSwatch = ({ color }: { color: string }) => (
   <span
     className="swatch"
@@ -47,30 +103,72 @@ function CopyButton({
   label,
   copiedLabel,
   failedLabel,
+  failedHint,
 }: {
   value: string;
   label: string;
   copiedLabel: string;
   failedLabel: string;
+  failedHint: string;
 }) {
-  const [status, setStatus] = useState<"idle" | "busy" | "ok" | "failed">("idle");
-  useEffect(() => {
-    if (status !== "ok") return;
-    const timer = setTimeout(() => setStatus("idle"), 2000);
-    return () => clearTimeout(timer);
-  }, [status]);
-  async function copy() {
-    setStatus("busy");
-    setStatus((await copyReceipt(value)) ? "ok" : "failed");
+  const [status, setStatus] = useState<"idle" | "copied" | "failed">("idle");
+  const timer = useRef<number | undefined>(undefined);
+  async function copy(e: React.MouseEvent<HTMLButtonElement>) {
+    const button = e.currentTarget;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(value);
+      ok = true;
+    } catch {
+      // Fallback for browsers without async clipboard permission. Its
+      // result must be checked too: execCommand returns false on failure.
+      const area = document.createElement("textarea");
+      try {
+        area.value = value;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        ok = document.execCommand("copy");
+      } catch {
+        ok = false;
+      } finally {
+        area.remove();
+        button.focus({ preventScroll: true });
+      }
+    }
+    window.clearTimeout(timer.current);
+    if (ok) {
+      setStatus("copied");
+      timer.current = window.setTimeout(() => setStatus("idle"), 2000);
+    } else {
+      // Never claim success: tell the user and select the code text so
+      // they can copy it manually.
+      setStatus("failed");
+      const code = button
+        .closest(".receipt-row")
+        ?.querySelector("code");
+      if (code) {
+        const range = document.createRange();
+        range.selectNodeContents(code);
+        const selection = window.getSelection();
+        selection?.removeAllRanges();
+        selection?.addRange(range);
+      }
+    }
   }
   return (
-    <div>
-      <button type="button" className="secondary copy-btn" onClick={copy}
-        disabled={status === "busy"} aria-live="polite">
-        {status === "ok" ? copiedLabel : label}
+    <span className="copy-wrap">
+      <button type="button" className="secondary copy-btn lg" data-glass data-glass-interactive onClick={copy} aria-live="polite">
+        {status === "copied" ? copiedLabel : status === "failed" ? failedLabel : label}
       </button>
-      {status === "failed" && <p role="alert" className="error">{failedLabel}</p>}
-    </div>
+      {status === "failed" && (
+        <span className="copy-failed" role="status">
+          {failedHint}
+        </span>
+      )}
+    </span>
   );
 }
 const nav = [
@@ -84,7 +182,15 @@ const nav = [
 const text = (l: Lang, en: string, ja: string) => (l === "en" ? en : ja);
 const Logo = () => (
   <span className="logo">
-    <img src="/favicon.svg" alt="" width="34" height="34" />
+    <svg className="logo-mark" viewBox="0 0 36 24" aria-hidden="true">
+      <rect x="1" y="1" width="34" height="22" rx="3" />
+      <circle cx="9" cy="8" r="3.4" />
+      <circle cx="18" cy="8" r="3.4" className="stud-measured" />
+      <circle cx="27" cy="8" r="3.4" />
+      <circle cx="9" cy="16.5" r="3.4" />
+      <circle cx="18" cy="16.5" r="3.4" />
+      <circle cx="27" cy="16.5" r="3.4" />
+    </svg>
     <span className="wordmark">
       OpenBrick<span>Mass</span>
     </span>
@@ -130,6 +236,34 @@ function Layout() {
     document.documentElement.lang = lang;
     localStorage.setItem("obm-lang", lang);
   }, [lang]);
+  // Theme: light / dark / system (default). The inline script in
+  // index.html resolves it before first paint; here we keep it live —
+  // system follows OS changes, fixed light/dark ignore them.
+  type ThemeMode = "light" | "dark" | "system";
+  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
+    const m = document.documentElement.dataset.themeMode;
+    return m === "light" || m === "dark" ? m : "system";
+  });
+  useEffect(() => {
+    const media = matchMedia("(prefers-color-scheme: dark)");
+    const apply = () => {
+      const theme =
+        themeMode === "system" ? (media.matches ? "dark" : "light") : themeMode;
+      document.documentElement.dataset.theme = theme;
+      document.documentElement.dataset.themeMode = themeMode;
+      document.documentElement.style.colorScheme = theme;
+      document
+        .querySelector('meta[name="theme-color"]')
+        ?.setAttribute("content", theme === "dark" ? "#0f110f" : "#f6f6f2");
+    };
+    apply();
+    try {
+      localStorage.setItem("obm-theme", themeMode);
+    } catch {}
+    if (themeMode !== "system") return;
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, [themeMode]);
   const link = (p: string) => {
     if (p !== location.pathname + location.search) history.pushState({}, "", p);
     P(p);
@@ -177,6 +311,43 @@ function Layout() {
   }, []);
   const stats = useData("/stats");
   const config = useData("/config");
+  // Liquid Glass controls only (nav pill, primary/search/export controls).
+  // Attach on mount, pick up controls added by async data or
+  // route changes via MutationObserver, detach anything unmounted so
+  // filters/listeners never leak or double-initialise.
+  useEffect(() => {
+    const attached = new Set<Element>();
+    let queued = false;
+    const scan = () => {
+      queued = false;
+      document.querySelectorAll("[data-glass]").forEach((el) => {
+        if (!attached.has(el)) {
+          LiquidGlass.attach(el);
+          attached.add(el);
+        }
+      });
+      attached.forEach((el) => {
+        if (!el.isConnected) {
+          LiquidGlass.detach(el);
+          attached.delete(el);
+        }
+      });
+    };
+    const schedule = () => {
+      if (!queued) {
+        queued = true;
+        requestAnimationFrame(scan);
+      }
+    };
+    scan();
+    const observer = new MutationObserver(schedule);
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => {
+      observer.disconnect();
+      attached.forEach((el) => LiquidGlass.detach(el));
+      attached.clear();
+    };
+  }, []);
   return (
     <>
       <a className="skip-link" href="#main">
@@ -184,6 +355,7 @@ function Layout() {
       </a>
       <header>
         <div className="navwrap">
+          <div className="nav-pill lg" data-glass data-glass-tone="auto">
           <a href="/">
             <Logo />
           </a>
@@ -199,13 +371,64 @@ function Layout() {
               </a>
             ))}
           </nav>
+          <div
+            className="theme-seg"
+            role="group"
+            aria-label={t("Theme", "テーマ")}
+          >
+            {(
+              [
+                ["light", "Light", "ライト"],
+                ["dark", "Dark", "ダーク"],
+                ["system", "Match device", "デバイスに合わせる"],
+              ] as const
+            ).map(([mode, en, ja]) => (
+              <button
+                key={mode}
+                type="button"
+                className={themeMode === mode ? "active" : ""}
+                aria-pressed={themeMode === mode}
+                aria-label={t(en, ja)}
+                title={t(en, ja)}
+                onClick={() => setThemeMode(mode)}
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  width="19"
+                  height="19"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  {mode === "light" ? (
+                    <>
+                      <circle cx="12" cy="12" r="4" />
+                      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+                    </>
+                  ) : mode === "dark" ? (
+                    <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+                  ) : (
+                    <>
+                      <rect x="3" y="4" width="18" height="12" rx="2" />
+                      <path d="M8 20h8M12 16v4" />
+                    </>
+                  )}
+                </svg>
+              </button>
+            ))}
+          </div>
           <button
+            type="button"
             className="language"
             aria-label={t("日本語に切り替え", "Switch to English")}
             onClick={() => L(lang === "en" ? "ja" : "en")}
           >
-            {lang === "en" ? "日本語" : "EN"} <span>⇄</span>
+            {lang === "en" ? "日本語" : "EN"} <span aria-hidden="true">⇄</span>
           </button>
+          </div>
         </div>
       </header>
       <main key={url} id="main">
@@ -227,7 +450,7 @@ function Layout() {
           <Info lang={lang} path={path} />
         )}
       </main>
-      <footer>
+      <footer data-tone="dark">
         <div>
           <Logo />
           <p>
@@ -288,9 +511,9 @@ function Home({
             )}
           </p>
           <div className="hero-actions">
-            <button className="hero-cta" onClick={() => link("/contribute")}>
+            <a className="btn hero-cta lg lg--tinted" data-glass data-glass-interactive href="/contribute">
               {t("Contribute a measurement", "測定データを投稿")} ↗
-            </button>
+            </a>
             <a href="/api/export.json">
               {t("Download dataset", "データをダウンロード")} ↓
             </a>
@@ -303,9 +526,9 @@ function Home({
             <a href="/guide">{t("Measurement guide →", "測定ガイド →")}</a>
           </p>
           <div className="hero-search">
-            <span className="hero-search-label">
+            <label className="hero-search-label" htmlFor="hero-search">
               {t("Look up a measured part", "測定済みの部品を探す")}
-            </span>
+            </label>
             <form
               className="searchhero"
               onSubmit={(e) => {
@@ -317,6 +540,7 @@ function Home({
               }}
             >
               <input
+                id="hero-search"
                 name="q"
                 autoComplete="off"
                 spellCheck={false}
@@ -328,36 +552,29 @@ function Home({
                   "部品番号・名称で検索…",
                 )}
               />
-              <button type="submit" className="secondary">
+              <button type="submit" className="secondary lg" data-glass data-glass-interactive>
                 {t("Search", "検索")} →
               </button>
             </form>
           </div>
         </div>
-        <div className="hero-art" aria-hidden="true">
-          <div className="art-label">
-            <span>SCALE — MASS / g</span>
+        <div className="hero-art" aria-hidden="true" data-tone="dark">
+          <div className="tray-label">
+            <span>{t("SORTING TRAY — TOP VIEW", "仕分けトレイ（上から）")}</span>
             <span>OBM-01</span>
           </div>
-          <div className="platform">
-            <div className="brick b1">
-              <i />
-              <i />
-              <i />
-              <i />
-            </div>
-            <div className="brick b2">
-              <i />
-              <i />
-              <i />
-            </div>
-            <div className="brick b3">
-              <i />
-              <i />
-            </div>
-            <div className="scale-display">
+          <div className="plate">
+            {Array.from({ length: 24 }, (_, i) => (
+              <span key={i} className={i === 7 ? "stud measured" : "stud"} />
+            ))}
+          </div>
+          <div className="readout">
+            <span className="readout-caption">
+              {t("ONE MEASURED", "測れたのは、まず1個")}
+            </span>
+            <span className="readout-value">
               — . — — <small>g</small>
-            </div>
+            </span>
           </div>
           <div className="art-bottom">
             <span>
@@ -439,7 +656,7 @@ function Home({
           ))}
         </div>
       </section>
-      <section className="principles">
+      <section className="principles" data-tone="dark">
         <div>
           <strong>CC0 1.0</strong>
           <p>
@@ -482,7 +699,7 @@ function PageHead({ title, desc }: { title: string; desc: string }) {
 function Empty({ message }: { message: string }) {
   return (
     <div className="empty">
-      <div>⊡</div>
+      <div aria-hidden="true">⊡</div>
       <p>{message}</p>
     </div>
   );
@@ -516,12 +733,15 @@ function Database({ lang }: { lang: Lang }) {
           "承認済みの独自実測データだけを掲載します。",
         )}
       />
-      <div className="toolbar">
+      <div className="toolbar database-toolbar">
         <input
+          name="q"
+          autoComplete="off"
+          spellCheck={false}
           value={q}
           onChange={(e) => Q(e.target.value)}
           aria-label={t("Search part number or name", "部品番号・名称で検索")}
-          placeholder={t("Search part number or name", "部品番号・名称で検索")}
+          placeholder={t("Search part number or name…", "部品番号・名称で検索…")}
         />
         {color && <ColorSwatch color={color} />}
         <select
@@ -531,20 +751,22 @@ function Database({ lang }: { lang: Lang }) {
         >
           <option value="">{t("All colors", "すべての色")}</option>
           {colors.map((c) => (
-            <option key={c}>{c}</option>
+            <option key={c} value={c}>
+              {colorLabel(lang, c)}
+            </option>
           ))}
         </select>
-        <a className="btn secondary" href="/api/export.json">
+        <a className="btn secondary lg" data-glass data-glass-interactive href="/api/export.json">
           JSON ↓
         </a>
-        <a className="btn secondary" href="/api/export.csv">
+        <a className="btn secondary lg" data-glass data-glass-interactive href="/api/export.csv">
           CSV ↓
         </a>
       </div>
       {error ? (
-        <p className="error">{error}</p>
+        <p className="error" role="alert">{error}</p>
       ) : !data ? (
-        <p>{t("Loading…", "読み込み中…")}</p>
+        <p role="status">{t("Loading…", "読み込み中…")}</p>
       ) : !groups.length ? (
         q.trim() ? (
           <div className="recruit">
@@ -555,11 +777,14 @@ function Database({ lang }: { lang: Lang }) {
               )}
             </p>
             <p className="recruit-part">
-              {partCandidate(q) ? t("Part", "部品番号") : t("Search", "検索語")} <strong>{q.trim()}</strong>
+              {looksLikePartId(q)
+                ? t("Part", "部品番号")
+                : t("Search term", "検索語")}{" "}
+              <strong>{q.trim()}</strong>
               {color && (
                 <>
                   {" "}
-                  <ColorSwatch color={color} /> {color}
+                  <ColorSwatch color={color} /> {colorLabel(lang, color)}
                 </>
               )}
             </p>
@@ -571,8 +796,10 @@ function Database({ lang }: { lang: Lang }) {
             </p>
             <div className="recruit-actions">
               <a
-                className="btn hero-cta"
-                href={contributionLink(q, color)}
+                className="btn hero-cta lg lg--tinted"
+                data-glass
+                data-glass-interactive
+                href={contributeHref(q, color)}
               >
                 {t(
                   "Contribute this part's weight",
@@ -598,11 +825,11 @@ function Database({ lang }: { lang: Lang }) {
               <ColorSwatch color={color} />{" "}
               {t(
                 `No approved measurements in ${color} yet.`,
-                `${color} の承認済み測定はまだありません。`,
+                `${colorLabel(lang, color)}の承認済み測定はまだありません。`,
               )}
             </p>
             <div className="recruit-actions">
-              <a className="btn" href={contributionLink("", color)}>
+              <a className="btn hero-cta lg lg--tinted" data-glass data-glass-interactive href={contributeHref("", color)}>
                 {t("Contribute a measurement", "測定データを投稿")} →
               </a>
               <button
@@ -623,7 +850,7 @@ function Database({ lang }: { lang: Lang }) {
               )}
             </p>
             <div className="recruit-actions">
-              <a className="btn hero-cta" href="/contribute">
+              <a className="btn hero-cta lg lg--tinted" data-glass data-glass-interactive href="/contribute">
                 {t("Contribute the first measurement", "最初の測定を投稿する")}{" "}
                 →
               </a>
@@ -635,10 +862,10 @@ function Database({ lang }: { lang: Lang }) {
           <table>
             <thead>
               <tr>
-                <th>{t("Part ID", "品番")}</th>
-                <th>{t("Color / variant", "色・形状")}</th>
-                <th>{t("Median (g)", "中央値 (g)")}</th>
-                <th>{t("Records", "測定件数")}</th>
+                <th scope="col">{t("Part ID", "品番")}</th>
+                <th scope="col">{t("Color / variant", "色・形状")}</th>
+                <th scope="col" className="num">{t("Median (g)", "中央値 (g)")}</th>
+                <th scope="col" className="num">{t("Records", "測定件数")}</th>
               </tr>
             </thead>
             <tbody>
@@ -653,15 +880,17 @@ function Database({ lang }: { lang: Lang }) {
                       <strong>{g[0].part_id}</strong>
                     </td>
                     <td>
-                      <ColorSwatch color={g[0].color} /> {g[0].color}{" "}
-                      {g[0].variant}
+                      <ColorSwatch color={g[0].color} />{" "}
+                      {colorLabel(lang, g[0].color)} {g[0].variant}
                     </td>
-                    <td>{Number(med.toPrecision(7))}</td>
-                    <td>
+                    <td className="num">{Number(med.toPrecision(7))}</td>
+                    <td className="num">
                       <details>
-                        <summary>{g.length}</summary>
+                        <summary>
+                          {g.length} {t("records", "件")}
+                        </summary>
                         {g.map((r) => (
-                          <div key={r.id}>
+                          <div className="record-row" key={r.id}>
                             {r.weight_g} g · L{r.confidence}{" "}
                             <a href={"/identify?report=" + r.id}>
                               {t("Report", "通報")}
@@ -683,7 +912,7 @@ function Database({ lang }: { lang: Lang }) {
             "Not the part or color you meant?",
             "探している部品・色がありませんか？",
           )}{" "}
-          <a href={contributionLink(q, color)}>
+          <a href={contributeHref(q, color)}>
             {t(
               "Contribute a measurement for it →",
               "その部品の測定を投稿する →",
@@ -772,9 +1001,15 @@ async function convert(f: File) {
 }
 function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
   const t = (a: string, b: string) => text(lang, a, b);
-  const [initial] = useState(() => readPrefill(location.search));
-  const [part, P] = useState(initial.part),
-    [color, C] = useState(initial.color),
+  const params = new URLSearchParams(location.search);
+  const initialPart = params.get("part") ?? "";
+  const initialColor = params.get("color") ?? "";
+  const [part, P] = useState(() =>
+      looksLikePartId(initialPart) ? initialPart.trim() : "",
+    ),
+    [color, C] = useState(() =>
+      colors.includes(initialColor) ? initialColor : "unknown",
+    ),
     [quantity, Q] = useState(""),
     [mass, M] = useState(""),
     [res, R] = useState(""),
@@ -927,7 +1162,11 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
               value={String(receipt.id)}
               label={t("Copy ID", "IDをコピー")}
               copiedLabel={t("Copied", "コピーしました")}
-              failedLabel={t("Copy failed. Select and copy the text manually.", "コピーできませんでした。文字を選択して手動でコピーしてください。")}
+              failedLabel={t("Copy failed", "コピー失敗")}
+              failedHint={t(
+                "Couldn't copy. The ID is selected — copy it manually.",
+                "コピーできませんでした。IDを選択したので、手動でコピーしてください。",
+              )}
             />
           </div>
           <div className="receipt-row">
@@ -939,11 +1178,15 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
               value={String(receipt.secret)}
               label={t("Copy code", "コードをコピー")}
               copiedLabel={t("Copied", "コピーしました")}
-              failedLabel={t("Copy failed. Select and copy the text manually.", "コピーできませんでした。文字を選択して手動でコピーしてください。")}
+              failedLabel={t("Copy failed", "コピー失敗")}
+              failedHint={t(
+                "Couldn't copy. The code is selected — copy it manually.",
+                "コピーできませんでした。コードを選択したので、手動でコピーしてください。",
+              )}
             />
           </div>
           <div className="receipt-actions">
-            <button className="hero-cta" onClick={continueContributing}>
+            <button className="hero-cta lg lg--tinted" data-glass data-glass-interactive onClick={continueContributing}>
               {t("Measure another part", "続けて別の部品を投稿")} →
             </button>
             <a href="/status">{t("Check status", "投稿状況を確認")} →</a>
@@ -980,9 +1223,12 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
           <label>
             {t("Part number (optional)", "部品番号（任意）")}
             <input
+              name="part_id"
+              autoComplete="off"
+              spellCheck={false}
               value={part}
               onChange={(e) => P(e.target.value)}
-              placeholder="e.g. 2780"
+              placeholder={t("e.g. 2780", "例：2780")}
             />
           </label>
           <button
@@ -1005,7 +1251,9 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
                       Cat(false);
                     }}
                   >
-                    {r.image_url && <img src={r.image_url} alt="" />}
+                    {r.image_url && (
+                      <img src={r.image_url} alt="" width="60" height="60" loading="lazy" />
+                    )}
                     {r.part_id} ·{" "}
                     {lang === "ja" ? (r.name_ja ?? r.name_en) : r.name_en}
                   </button>
@@ -1024,20 +1272,22 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
             {t("Color", "色")}
             <span className="color-select">
               <ColorSwatch color={color} />
-              <select value={color} onChange={(e) => C(e.target.value)}>
+              <select name="color" value={color} onChange={(e) => C(e.target.value)}>
                 {colors.map((c) => (
-                  <option key={c}>{c}</option>
+                  <option key={c} value={c}>
+                    {colorLabel(lang, c)}
+                  </option>
                 ))}
               </select>
             </span>
           </label>
           <label>
             {t("Variant (optional)", "金型・形状の違い（任意）")}
-            <input value={variant} onChange={(e) => V(e.target.value)} />
+            <input name="variant" autoComplete="off" value={variant} onChange={(e) => V(e.target.value)} />
           </label>
           <label>
             {t("Material (optional)", "材質（任意）")}
-            <input value={material} onChange={(e) => Mat(e.target.value)} />
+            <input name="material" autoComplete="off" value={material} onChange={(e) => Mat(e.target.value)} />
           </label>
           <label className="upload">
             {t("Part photo", "部品写真")}{" "}
@@ -1056,8 +1306,11 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
           <div className="twocol">
             <label>
               {t("Quantity", "測定個数")}
+              <span className="req">{t("Required", "必須")}</span>
               <input
                 required
+                name="quantity"
+                inputMode="numeric"
                 type="number"
                 min="1"
                 step="1"
@@ -1067,8 +1320,11 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
             </label>
             <label>
               {t("Total mass (g)", "合計重量 (g)")}
+              <span className="req">{t("Required", "必須")}</span>
               <input
                 required
+                name="total_g"
+                inputMode="decimal"
                 type="number"
                 min="0.001"
                 step="any"
@@ -1079,7 +1335,8 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
           </div>
           <label>
             {t("Scale resolution (g)", "はかりの最小表示 (g)")}
-            <select required value={res} onChange={(e) => R(e.target.value)}>
+            <span className="req">{t("Required", "必須")}</span>
+            <select required name="resolution_g" value={res} onChange={(e) => R(e.target.value)}>
               <option value="" disabled>
                 {t("Select scale resolution", "最小表示を選択")}
               </option>
@@ -1088,7 +1345,7 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
               ))}
             </select>
           </label>
-          <div className="calculated">
+          <div className="calculated" aria-live="polite">
             <span>{t("Mass per part", "1個あたりの重量")}</span>
             <strong>
               {weight ?? "—"} <small>g</small>
@@ -1111,6 +1368,7 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
           <label>
             {t("Notes (optional)", "補足説明（任意）")}
             <textarea
+              name="notes"
               maxLength={500}
               value={notes}
               onChange={(e) => N(e.target.value)}
@@ -1122,10 +1380,12 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
           <label>
             {t("Nickname (optional)", "ニックネーム（任意）")}
             <input
+              name="nickname"
+              autoComplete="off"
               maxLength={48}
               value={nickname}
               onChange={(e) => Nick(e.target.value)}
-              placeholder="Anonymous"
+              placeholder={t("Anonymous", "匿名")}
             />
           </label>
           <label className="check">
@@ -1184,7 +1444,7 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
             </p>
           )}
           {!busy && missing.length > 0 && (
-            <div className="missing" aria-live="polite">
+            <div className="missing" id="missing-reasons" aria-live="polite">
               <strong>{t("Before you can submit:", "投稿するには：")}</strong>
               <ul>
                 {missing.map((m) => (
@@ -1193,7 +1453,7 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
               </ul>
             </div>
           )}
-          <button disabled={busy || missing.length > 0}>
+          <button className="hero-cta lg lg--tinted submit-cta" data-glass data-glass-interactive disabled={busy || missing.length > 0} aria-describedby={missing.length ? "missing-reasons" : undefined}>
             {busy
               ? t("Submitting…", "送信中…")
               : t("Submit measurement", "測定データを投稿")}{" "}
@@ -1244,7 +1504,7 @@ function Identify({ lang, config }: { lang: Lang; config: Row | null }) {
       />
       {!report &&
         (error ? (
-          <p className="error">{error}</p>
+          <p className="error" role="alert">{error}</p>
         ) : !data?.length ? (
           <Empty
             message={t(
@@ -1258,16 +1518,18 @@ function Identify({ lang, config }: { lang: Lang; config: Row | null }) {
               <button
                 className={"feature " + (id === r.id ? "selected" : "")}
                 key={r.id}
+                aria-pressed={id === r.id}
                 onClick={() => I(r.id)}
               >
                 {r.has_photo && (
                   <img
                     className="partphoto"
                     src={"/api/part-photo/" + r.id}
-                    alt="Submitted part"
+                    alt={t("Submitted part", "投稿された部品")}
+                    loading="lazy"
                   />
                 )}
-                <h3>{r.color}</h3>
+                <h3>{colorLabel(lang, r.color)}</h3>
                 <p>
                   {r.quantity} × · {r.total_g} g
                 </p>
@@ -1325,12 +1587,15 @@ function Status({ lang }: { lang: Lang }) {
       >
         <label>
           ID
-          <input required value={id} onChange={(e) => I(e.target.value)} />
+          <input required name="id" autoComplete="off" spellCheck={false} value={id} onChange={(e) => I(e.target.value)} />
         </label>
         <label>
           {t("Private code", "秘密コード")}
           <input
             required
+            name="secret"
+            autoComplete="off"
+            spellCheck={false}
             type="password"
             value={secret}
             onChange={(e) => S(e.target.value)}
@@ -1354,7 +1619,7 @@ function Status({ lang }: { lang: Lang }) {
         >
           {t("Remove my nickname", "名前の掲載を取り消す")}
         </button>
-        {msg && <p className="error">{msg}</p>}
+        {msg && <p className="error" role="alert">{msg}</p>}
         {result && (
           <p>
             {result.status ?? (result.ok ? t("Done", "完了") : "")}{" "}

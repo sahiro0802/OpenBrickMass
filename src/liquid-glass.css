@@ -1,0 +1,870 @@
+/*!
+ * Vendored from Jonty-Zhang/liquid-glass-skill (assets/), MIT License.
+ * MIT License
+ * 
+ * Copyright (c) 2026 Jonty-Zhang
+ * 
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ * 
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ * 
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+/*!
+ * liquid-glass.css — Liquid Glass 网页复现：设计令牌 + 材质 + 组件
+ *
+ * 不依赖 JS 也能用：所有浏览器都有磨砂 + 高光边 + 阴影 + 按压态。
+ * 加载 liquid-glass.js 后，Chromium 内核额外获得真实折射（.lg--refract）和跟手交互。
+ *
+ * 色值来源：Apple HIG · Color（iOS 26 系统色，Default / Dark / Increased Contrast 四套）。
+ * 材质参数（模糊、染色透明度、阴影）、弹簧参数是对照真机效果调出来的近似值，Apple 没有公布具体数字。
+ */
+
+/* ============================================================== 1. 设计令牌 */
+
+:root {
+  color-scheme: light dark;
+
+  /* ---- 系统色 · 浅色 Default ---- */
+  --lg-red: rgb(255 56 60);
+  --lg-orange: rgb(255 141 40);
+  --lg-yellow: rgb(255 204 0);
+  --lg-green: rgb(52 199 89);
+  --lg-mint: rgb(0 200 179);
+  --lg-teal: rgb(0 195 208);
+  --lg-cyan: rgb(0 192 232);
+  --lg-blue: rgb(0 136 255);
+  --lg-indigo: rgb(97 85 245);
+  --lg-purple: rgb(203 48 224);
+  --lg-pink: rgb(255 45 85);
+  --lg-brown: rgb(172 127 94);
+  --lg-gray: rgb(142 142 147);
+  --lg-gray2: rgb(174 174 178);
+  --lg-gray3: rgb(199 199 204);
+  --lg-gray4: rgb(209 209 214);
+  --lg-gray5: rgb(229 229 234);
+  --lg-gray6: rgb(242 242 247);
+
+  /* ---- 语义色 · 浅色 ---- */
+  --lg-accent: var(--lg-blue);
+  --lg-label: rgb(0 0 0);
+  --lg-label-2: rgb(60 60 67 / 0.6);
+  --lg-label-3: rgb(60 60 67 / 0.3);
+  --lg-label-4: rgb(60 60 67 / 0.18);
+  --lg-fill: rgb(120 120 128 / 0.2);
+  --lg-fill-2: rgb(120 120 128 / 0.16);
+  --lg-fill-3: rgb(118 118 128 / 0.12);
+  --lg-fill-4: rgb(116 116 128 / 0.08);
+  --lg-separator: rgb(60 60 67 / 0.29);
+  --lg-separator-opaque: rgb(198 198 200);
+  --lg-placeholder: rgb(60 60 67 / 0.3);
+  --lg-link: var(--lg-blue);
+  --lg-bg: rgb(255 255 255);
+  --lg-bg-2: rgb(242 242 247);
+  --lg-bg-3: rgb(255 255 255);
+  --lg-bg-grouped: rgb(242 242 247);
+  --lg-bg-grouped-2: rgb(255 255 255);
+  --lg-bg-grouped-3: rgb(242 242 247);
+
+  /* ---- 字体（HIG · iOS Dynamic Type 默认 Large 档；字号用 rem，跟随浏览器字号缩放）---- */
+  /* SF Pro 的许可证不允许嵌入网页：这里只调用访问者设备上的系统字体，非 Apple 设备依次退到 Inter / Segoe UI / 系统字体 */
+  --lg-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro", "Inter", "Segoe UI Variable Text", "Segoe UI",
+    system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --lg-font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro", "Inter Display", "Inter",
+    "Segoe UI Variable Display", "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --lg-font-rounded: ui-rounded, "SF Pro Rounded", -apple-system, "Nunito", system-ui, sans-serif;
+  --lg-font-serif: ui-serif, "New York", "Iowan Old Style", Georgia, "Songti SC", serif;
+  --lg-font-mono: ui-monospace, "SF Mono", Menlo, "JetBrains Mono", Consolas, monospace;
+  /* 样式：字重 字号/行高；--lg-track-* 是 SF Pro 在该字号下的官方字距；*-em 是加重版 */
+  --lg-text-large-title: 400 2.125rem/2.5625rem var(--lg-font-display);
+  --lg-text-large-title-em: 700 2.125rem/2.5625rem var(--lg-font-display);
+  --lg-track-large-title: 0.012em;
+  --lg-text-title1: 400 1.75rem/2.125rem var(--lg-font-display);
+  --lg-text-title1-em: 700 1.75rem/2.125rem var(--lg-font-display);
+  --lg-track-title1: 0.014em;
+  --lg-text-title2: 400 1.375rem/1.75rem var(--lg-font-display);
+  --lg-text-title2-em: 700 1.375rem/1.75rem var(--lg-font-display);
+  --lg-track-title2: -0.012em;
+  --lg-text-title3: 400 1.25rem/1.5625rem var(--lg-font-display);
+  --lg-text-title3-em: 600 1.25rem/1.5625rem var(--lg-font-display);
+  --lg-track-title3: -0.023em;
+  --lg-text-headline: 600 1.0625rem/1.375rem var(--lg-font);
+  --lg-text-headline-em: 600 1.0625rem/1.375rem var(--lg-font);
+  --lg-track-headline: -0.026em;
+  --lg-text-body: 400 1.0625rem/1.375rem var(--lg-font);
+  --lg-text-body-em: 600 1.0625rem/1.375rem var(--lg-font);
+  --lg-track-body: -0.026em;
+  --lg-text-callout: 400 1rem/1.3125rem var(--lg-font);
+  --lg-text-callout-em: 600 1rem/1.3125rem var(--lg-font);
+  --lg-track-callout: -0.02em;
+  --lg-text-subhead: 400 0.9375rem/1.25rem var(--lg-font);
+  --lg-text-subhead-em: 600 0.9375rem/1.25rem var(--lg-font);
+  --lg-track-subhead: -0.016em;
+  --lg-text-footnote: 400 0.8125rem/1.125rem var(--lg-font);
+  --lg-text-footnote-em: 600 0.8125rem/1.125rem var(--lg-font);
+  --lg-track-footnote: -0.006em;
+  --lg-text-caption1: 400 0.75rem/1rem var(--lg-font);
+  --lg-text-caption1-em: 600 0.75rem/1rem var(--lg-font);
+  --lg-track-caption1: 0em;
+  --lg-text-caption2: 400 0.6875rem/0.8125rem var(--lg-font);
+  --lg-text-caption2-em: 600 0.6875rem/0.8125rem var(--lg-font);
+  --lg-track-caption2: 0.006em;
+  /* ---- 尺寸与间距（8pt 网格）---- */
+  --lg-space-1: 4px;
+  --lg-space-2: 8px;
+  --lg-space-3: 12px;
+  --lg-space-4: 16px;
+  --lg-space-5: 20px;
+  --lg-space-6: 24px;
+  --lg-space-8: 32px;
+  --lg-margin: 16px;            /* 紧凑宽度的屏幕边距；常规宽度用 20px */
+  --lg-hit: 44px;               /* 最小点击区域 */
+  --lg-control-h: 44px;         /* 常规控件高度 */
+  --lg-control-h-lg: 52px;      /* 大号 / X-Large */
+  --lg-radius-device: 55px;     /* 近似 iPhone 屏幕圆角，用于同心计算的最外层 */
+  --lg-radius-sheet: 38px;      /* 底部 sheet，近似值 */
+  --lg-radius-window: 26px;     /* 桌面窗口 / 大面板 */
+  --lg-radius-panel: 22px;      /* 菜单、弹出框 */
+  --lg-radius-group: 26px;      /* 列表分组（iOS 26 加大了分组圆角） */
+  --lg-radius-capsule: 9999px;
+
+  /* ---- 材质参数 ---- */
+  /* 磨砂度：0 = 最通透，1 = 最磨砂/染色。对应 iOS 27「设置 › 外观」里的 Liquid Glass 滑杆。 */
+  /* 模糊、染色透明度由 --lg-frost 推出，在 .lg 上计算（见第 2 节），这样局部改 --lg-frost 也会生效 */
+  --lg-frost: 0.35;
+  --lg-saturate: 1.8;
+  --lg-brightness: 1.04;
+  --lg-tint-rgb: 255 255 255;
+  --lg-tint-boost: 0;
+  --lg-on-glass: var(--lg-label);
+  --lg-on-glass-2: var(--lg-label-2);
+  --lg-rim-hi: rgb(255 255 255 / 0.85);   /* 迎光侧高光 */
+  --lg-rim-lo: rgb(255 255 255 / 0.18);   /* 背光侧 */
+  --lg-rim-shade: rgb(0 0 0 / 0.06);
+  --lg-inner-glow: rgb(255 255 255 / 0.35);
+  --lg-light-angle: 135deg;               /* 光源方向：左上 */
+  --lg-edge-dark: rgb(0 0 0 / 0.1);       /* iOS 27 新增：玻璃外缘一圈细暗边，把玻璃从背景里勾出来 */
+  --lg-shadow: 0 8px 28px rgb(0 0 0 / 0.12), 0 1px 3px rgb(0 0 0 / 0.08);
+  --lg-shadow-raised: 0 16px 48px rgb(0 0 0 / 0.18), 0 2px 6px rgb(0 0 0 / 0.1);
+  --lg-dim: rgb(0 0 0 / 0.35);            /* Clear 玻璃下方的暗层，HIG 规定 35% */
+  --lg-press-scale: 1.06;
+  --lg-press-glow: rgb(255 255 255 / 0.55);
+
+  /* ---- 动效：SwiftUI 弹簧换算（liquid-glass.js · spring()）---- */
+  /* 时长是弹簧真正停稳所需的时间，必须和对应缓动一起用 */
+  --lg-ease-smooth: linear(0, 0.0278, 0.0942, 0.1804, 0.2739, 0.3671, 0.4553, 0.536, 0.608, 0.6712, 0.7259, 0.7727, 0.8123, 0.8456, 0.8735, 0.8967, 0.9158, 0.9316, 0.9445, 0.9551, 0.9638, 0.9708, 0.9765, 0.9811, 0.9848, 0.9879, 0.9903, 0.9922, 0.9938, 0.995, 0.996, 0.9969, 0.9975, 0.998, 0.9984, 0.9987, 1);
+  --lg-dur-smooth: 735ms;   /* .smooth(duration: 0.5)，SwiftUI 默认动画 */
+  --lg-ease-snappy: linear(0, 0.0258, 0.0898, 0.1761, 0.2729, 0.372, 0.4678, 0.5568, 0.6371, 0.7076, 0.7684, 0.8198, 0.8624, 0.8973, 0.9253, 0.9474, 0.9646, 0.9776, 0.9873, 0.9944, 0.9993, 1.0026, 1.0046, 1.0058, 1.0062, 1.0062, 1.006, 1.0055, 1.0049, 1.0043, 1.0037, 1.0031, 1.0025, 1.0021, 1.0016, 1.0013, 1);
+  --lg-dur-snappy: 697ms;   /* .snappy：bounce 0.15 */
+  --lg-ease-bouncy: linear(0, 0.0357, 0.1241, 0.242, 0.3716, 0.5006, 0.6204, 0.7261, 0.8153, 0.8874, 0.9432, 0.9845, 1.0131, 1.0315, 1.0417, 1.0457, 1.0453, 1.0421, 1.0371, 1.0312, 1.0252, 1.0195, 1.0144, 1.01, 1.0064, 1.0035, 1.0014, 0.9998, 0.9988, 0.9982, 0.9979, 0.9979, 0.998, 0.9982, 0.9985, 0.9987, 1);
+  --lg-dur-bouncy: 819ms;   /* .bouncy：bounce 0.3 */
+  --lg-ease-press: linear(0, 0.0236, 0.0823, 0.1615, 0.2506, 0.3422, 0.4316, 0.5154, 0.5919, 0.6602, 0.7202, 0.7719, 0.816, 0.8531, 0.884, 0.9094, 0.9302, 0.9469, 0.9602, 0.9707, 0.9789, 0.9852, 0.99, 0.9936, 0.9963, 0.9982, 0.9995, 1.0004, 1.001, 1.0013, 1.0015, 1.0015, 1.0015, 1.0014, 1.0013, 1.0011, 1);
+  --lg-dur-press: 334ms;    /* 按下反馈：duration 0.25, bounce 0.1 */
+  --lg-ease-morph: linear(0, 0.0252, 0.0883, 0.174, 0.2709, 0.3707, 0.4679, 0.5586, 0.6407, 0.7131, 0.7756, 0.8283, 0.8721, 0.9076, 0.936, 0.9582, 0.9751, 0.9877, 0.9968, 1.0031, 1.0072, 1.0096, 1.0108, 1.0111, 1.0108, 1.01, 1.0091, 1.008, 1.0069, 1.0058, 1.0048, 1.0039, 1.0031, 1.0024, 1.0019, 1.0014, 1);
+  --lg-dur-morph: 618ms;    /* 形变 / 展开：duration 0.45, bounce 0.18 */
+  --lg-ease-out: cubic-bezier(0.32, 0.72, 0, 1); /* 不支持 linear() 时的退路，也用于退场 */
+}
+
+/* ---- 系统色 · 深色 ---- */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --lg-red: rgb(255 66 69); --lg-orange: rgb(255 146 48); --lg-yellow: rgb(255 214 0);
+    --lg-green: rgb(48 209 88); --lg-mint: rgb(0 218 195); --lg-teal: rgb(0 210 224);
+    --lg-cyan: rgb(60 211 254); --lg-blue: rgb(0 145 255); --lg-indigo: rgb(109 124 255);
+    --lg-purple: rgb(219 52 242); --lg-pink: rgb(255 55 95); --lg-brown: rgb(183 138 102);
+    --lg-gray: rgb(142 142 147); --lg-gray2: rgb(99 99 102); --lg-gray3: rgb(72 72 74);
+    --lg-gray4: rgb(58 58 60); --lg-gray5: rgb(44 44 46); --lg-gray6: rgb(28 28 30);
+    --lg-label: rgb(255 255 255); --lg-label-2: rgb(235 235 245 / 0.6);
+    --lg-label-3: rgb(235 235 245 / 0.3); --lg-label-4: rgb(235 235 245 / 0.16);
+    --lg-fill: rgb(120 120 128 / 0.36); --lg-fill-2: rgb(120 120 128 / 0.32);
+    --lg-fill-3: rgb(118 118 128 / 0.24); --lg-fill-4: rgb(118 118 128 / 0.18);
+    --lg-separator: rgb(84 84 88 / 0.6); --lg-separator-opaque: rgb(56 56 58);
+    --lg-placeholder: rgb(235 235 245 / 0.3);
+    --lg-bg: rgb(0 0 0); --lg-bg-2: rgb(28 28 30); --lg-bg-3: rgb(44 44 46);
+    --lg-bg-grouped: rgb(0 0 0); --lg-bg-grouped-2: rgb(28 28 30); --lg-bg-grouped-3: rgb(44 44 46);
+    --lg-tint-rgb: 40 40 44; --lg-tint-boost: 0.05;
+    --lg-rim-hi: rgb(255 255 255 / 0.5); --lg-rim-lo: rgb(255 255 255 / 0.1);
+    --lg-rim-shade: rgb(0 0 0 / 0.25); --lg-inner-glow: rgb(255 255 255 / 0.12);
+    --lg-edge-dark: rgb(0 0 0 / 0.4);
+    --lg-shadow: 0 8px 28px rgb(0 0 0 / 0.35), 0 1px 3px rgb(0 0 0 / 0.25);
+    --lg-shadow-raised: 0 16px 48px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
+    --lg-press-glow: rgb(255 255 255 / 0.3);
+  }
+}
+:root[data-theme="dark"] {
+  --lg-red: rgb(255 66 69); --lg-orange: rgb(255 146 48); --lg-yellow: rgb(255 214 0);
+  --lg-green: rgb(48 209 88); --lg-mint: rgb(0 218 195); --lg-teal: rgb(0 210 224);
+  --lg-cyan: rgb(60 211 254); --lg-blue: rgb(0 145 255); --lg-indigo: rgb(109 124 255);
+  --lg-purple: rgb(219 52 242); --lg-pink: rgb(255 55 95); --lg-brown: rgb(183 138 102);
+  --lg-gray: rgb(142 142 147); --lg-gray2: rgb(99 99 102); --lg-gray3: rgb(72 72 74);
+  --lg-gray4: rgb(58 58 60); --lg-gray5: rgb(44 44 46); --lg-gray6: rgb(28 28 30);
+  --lg-label: rgb(255 255 255); --lg-label-2: rgb(235 235 245 / 0.6);
+  --lg-label-3: rgb(235 235 245 / 0.3); --lg-label-4: rgb(235 235 245 / 0.16);
+  --lg-fill: rgb(120 120 128 / 0.36); --lg-fill-2: rgb(120 120 128 / 0.32);
+  --lg-fill-3: rgb(118 118 128 / 0.24); --lg-fill-4: rgb(118 118 128 / 0.18);
+  --lg-separator: rgb(84 84 88 / 0.6); --lg-separator-opaque: rgb(56 56 58);
+  --lg-placeholder: rgb(235 235 245 / 0.3);
+  --lg-bg: rgb(0 0 0); --lg-bg-2: rgb(28 28 30); --lg-bg-3: rgb(44 44 46);
+  --lg-bg-grouped: rgb(0 0 0); --lg-bg-grouped-2: rgb(28 28 30); --lg-bg-grouped-3: rgb(44 44 46);
+  --lg-tint-rgb: 40 40 44; --lg-tint-boost: 0.05;
+  --lg-rim-hi: rgb(255 255 255 / 0.5); --lg-rim-lo: rgb(255 255 255 / 0.1);
+  --lg-rim-shade: rgb(0 0 0 / 0.25); --lg-inner-glow: rgb(255 255 255 / 0.12);
+  --lg-edge-dark: rgb(0 0 0 / 0.4);
+  --lg-shadow: 0 8px 28px rgb(0 0 0 / 0.35), 0 1px 3px rgb(0 0 0 / 0.25);
+  --lg-shadow-raised: 0 16px 48px rgb(0 0 0 / 0.5), 0 2px 6px rgb(0 0 0 / 0.3);
+  --lg-press-glow: rgb(255 255 255 / 0.3);
+}
+
+/* 深色模式下，sheet、弹出框这类前景层用 elevated 背景（更亮），让它从底层"浮"出来 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lg-elevated { --lg-bg: rgb(28 28 30); --lg-bg-2: rgb(44 44 46); --lg-bg-3: rgb(58 58 60); }
+}
+:root[data-theme="dark"] .lg-elevated { --lg-bg: rgb(28 28 30); --lg-bg-2: rgb(44 44 46); --lg-bg-3: rgb(58 58 60); }
+
+/* ---- 增强对比度（系统色换成 Increased Contrast 值）---- */
+@media (prefers-contrast: more) {
+  :root {
+    --lg-red: rgb(233 21 45); --lg-orange: rgb(197 83 0); --lg-yellow: rgb(161 106 0);
+    --lg-green: rgb(0 137 50); --lg-mint: rgb(0 133 117); --lg-teal: rgb(0 129 152);
+    --lg-cyan: rgb(0 126 174); --lg-blue: rgb(30 110 244); --lg-indigo: rgb(86 74 222);
+    --lg-purple: rgb(176 47 194); --lg-pink: rgb(231 18 77); --lg-brown: rgb(149 109 81);
+    --lg-gray: rgb(108 108 112);
+  }
+}
+@media (prefers-contrast: more) {
+  :root[data-theme="dark"] {
+    --lg-red: rgb(255 97 101); --lg-orange: rgb(255 160 86); --lg-yellow: rgb(254 223 67);
+    --lg-green: rgb(74 217 104); --lg-mint: rgb(84 223 203); --lg-teal: rgb(59 221 236);
+    --lg-cyan: rgb(109 217 255); --lg-blue: rgb(92 184 255); --lg-indigo: rgb(167 170 255);
+    --lg-purple: rgb(234 141 255); --lg-pink: rgb(255 138 196); --lg-brown: rgb(219 166 121);
+    --lg-gray: rgb(174 174 178);
+  }
+}
+
+/* ============================================================== 2. 玻璃材质 */
+
+/* 玻璃下面的内容是浅色 → 玻璃用浅色态；深色 → 深色态。
+   小元素（导航栏、标签栏、按钮）跟着背景翻转，大元素（侧边栏、菜单）不翻转，用固定 data-glass-tone。 */
+.lg[data-glass-tone="light"], .lg[data-glass-tone-current="light"] {
+  --lg-tint-rgb: 255 255 255; --lg-tint-boost: 0;
+  --lg-on-glass: rgb(0 0 0); --lg-on-glass-2: rgb(60 60 67 / 0.6);
+  --lg-rim-hi: rgb(255 255 255 / 0.85); --lg-rim-lo: rgb(255 255 255 / 0.18);
+  --lg-inner-glow: rgb(255 255 255 / 0.35);
+}
+.lg[data-glass-tone="dark"], .lg[data-glass-tone-current="dark"] {
+  --lg-tint-rgb: 30 30 34; --lg-tint-boost: 0.08;
+  --lg-on-glass: rgb(255 255 255); --lg-on-glass-2: rgb(235 235 245 / 0.65);
+  --lg-rim-hi: rgb(255 255 255 / 0.5); --lg-rim-lo: rgb(255 255 255 / 0.08);
+  --lg-inner-glow: rgb(255 255 255 / 0.1);
+}
+
+.lg {
+  --lg-blur: calc(1px + var(--lg-frost) * 10px);
+  --lg-blur-fallback: calc(10px + var(--lg-frost) * 20px); /* 没有折射时多给一点模糊，补偿缺失的透镜感 */
+  --lg-tint-alpha: calc(0.1 + var(--lg-frost) * 0.5);
+  --lg-glass-tint: rgb(var(--lg-tint-rgb) / calc(var(--lg-tint-alpha) + var(--lg-tint-boost)));
+  position: relative;
+  isolation: isolate;
+  color: var(--lg-on-glass);
+  background: var(--lg-glass-tint);
+  -webkit-backdrop-filter: blur(var(--lg-blur-fallback)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+  backdrop-filter: blur(var(--lg-blur-fallback)) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+  box-shadow:
+    inset 0 0 0 0.5px var(--lg-rim-lo),
+    inset 0 1px 12px -4px var(--lg-inner-glow),
+    0 0 0 0.5px var(--lg-edge-dark),
+    var(--lg-shadow);
+  transition:
+    background-color var(--lg-dur-smooth) var(--lg-ease-smooth),
+    color var(--lg-dur-smooth) var(--lg-ease-smooth),
+    box-shadow var(--lg-dur-smooth) var(--lg-ease-smooth);
+}
+
+/* iOS 26 观感：没有外缘暗边，高光稍弱 */
+:root[data-lg-version="26"] { --lg-edge-dark: transparent; }
+:root[data-lg-version="26"] .lg { --lg-rim-hi: rgb(255 255 255 / 0.7); }
+
+/* 有折射时：先模糊，再按位移贴图弯折，最后提饱和度（顺序决定了边缘折射在磨砂下依然可见） */
+.lg.lg--refract {
+  -webkit-backdrop-filter: blur(var(--lg-blur)) var(--lg-filter-url) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+  backdrop-filter: blur(var(--lg-blur)) var(--lg-filter-url) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+}
+
+/* 源区域模式（Safari / Firefox）：玻璃里放一份背景副本，对副本做模糊 + 折射，再盖一层染色 */
+.lg.lg--source {
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.lg-source-clip, .lg-source-tint {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.lg-source-clip { overflow: hidden; }
+.lg-source-layer {
+  position: absolute;
+  overflow: hidden;
+  filter: blur(var(--lg-blur)) var(--lg-filter-url) saturate(var(--lg-saturate)) brightness(var(--lg-brightness));
+}
+.lg-source-tint { background: var(--lg-glass-tint); }
+
+/* 高光边：1px 渐变描边，迎光侧亮、背光侧暗，模拟曲面边缘的镜面反射 */
+.lg::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    var(--lg-light-angle),
+    var(--lg-rim-hi) 0%,
+    var(--lg-rim-lo) 28%,
+    var(--lg-rim-shade) 50%,
+    var(--lg-rim-lo) 72%,
+    color-mix(in srgb, var(--lg-rim-hi) 70%, transparent) 100%
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+
+/* 触点发光：从手指下方亮起再扩散；默认藏起来 */
+.lg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0;
+  background: radial-gradient(
+    circle at var(--lg-px, 50%) var(--lg-py, 50%),
+    var(--lg-press-glow) 0%,
+    transparent 70%
+  );
+  transition: opacity var(--lg-dur-smooth) var(--lg-ease-smooth);
+}
+
+/* ---- Clear：更透明、不做自适应；下方内容亮时必须配 .lg-dim ---- */
+.lg.lg--clear {
+  --lg-glass-tint: rgb(255 255 255 / 0.06);
+  --lg-blur: 1px;
+  --lg-blur-fallback: 4px;
+  --lg-saturate: 1.4;
+  --lg-brightness: 1.08;
+  --lg-on-glass: rgb(255 255 255);
+  --lg-on-glass-2: rgb(255 255 255 / 0.75);
+  --lg-rim-hi: rgb(255 255 255 / 0.9);
+  --lg-rim-lo: rgb(255 255 255 / 0.22);
+  text-shadow: 0 1px 8px rgb(0 0 0 / 0.25);
+}
+
+/* ---- 染色玻璃：只给主操作用。颜色涂在玻璃上，不涂在文字和图标上 ---- */
+.lg.lg--tinted {
+  --lg-tint: var(--lg-accent);
+  --lg-glass-tint: color-mix(in srgb, var(--lg-tint) calc(62% + var(--lg-frost) * 30%), transparent);
+  --lg-on-glass: rgb(255 255 255);
+  --lg-on-glass-2: rgb(255 255 255 / 0.8);
+  --lg-rim-hi: rgb(255 255 255 / 0.7);
+  --lg-rim-lo: rgb(255 255 255 / 0.2);
+  --lg-inner-glow: rgb(255 255 255 / 0.3);
+  --lg-saturate: 1.4;
+}
+
+/* ---- 暗层：Clear 玻璃下面、sheet 弹出时的模态背景 ---- */
+.lg-dim {
+  position: fixed;
+  inset: 0;
+  background: var(--lg-dim);
+  transition: opacity var(--lg-dur-smooth) var(--lg-ease-smooth);
+}
+.lg-dim--local { position: absolute; border-radius: inherit; } /* 只在玻璃附近局部压暗 */
+
+/* ============================================================== 3. 交互 */
+
+.lg-interactive {
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  transform:
+    translate(var(--lg-jx, 0px), var(--lg-jy, 0px))
+    scale(calc(var(--lg-s, 1) * var(--lg-sx, 1)), calc(var(--lg-s, 1) * var(--lg-sy, 1)));
+  transition:
+    transform var(--lg-dur-bouncy) var(--lg-ease-bouncy),
+    background-color var(--lg-dur-smooth) var(--lg-ease-smooth),
+    box-shadow var(--lg-dur-smooth) var(--lg-ease-smooth);
+}
+/* 按下：立刻放大、阴影抬起、内部亮起 */
+.lg-interactive:active,
+.lg-interactive.is-pressed {
+  --lg-s: var(--lg-press-scale);
+  box-shadow:
+    inset 0 0 0 0.5px var(--lg-rim-hi),
+    inset 0 1px 16px -4px var(--lg-inner-glow),
+    var(--lg-shadow-raised);
+  transition:
+    transform var(--lg-dur-press) var(--lg-ease-press),
+    background-color var(--lg-dur-press) var(--lg-ease-press),
+    box-shadow var(--lg-dur-press) var(--lg-ease-press);
+}
+.lg-interactive.is-pressed::after,
+.lg-interactive:active::after { opacity: 1; transition-duration: 120ms; }
+@media (hover: hover) {
+  .lg-interactive:hover::after { opacity: 0.35; }
+}
+.lg-interactive:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--lg-accent) 70%, transparent);
+  outline-offset: 3px;
+}
+
+/* ============================================================== 4. 组件 */
+
+/* 复位 */
+.lg-btn, .lg-icon-btn, .lg-seg__item, .lg-tab {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  margin: 0;
+  background: none;
+  appearance: none;
+}
+
+/* ---- 胶囊按钮 ---- */
+.lg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--lg-space-2);
+  min-height: var(--lg-control-h);
+  padding: 0 var(--lg-space-5);
+  border-radius: var(--lg-radius-capsule);
+  font: var(--lg-text-headline);
+  letter-spacing: var(--lg-track-headline);
+  color: var(--lg-on-glass);
+  background: var(--lg-glass-tint);
+  white-space: nowrap;
+}
+.lg-btn--lg { min-height: var(--lg-control-h-lg); padding: 0 var(--lg-space-6); }
+.lg-btn > svg { width: 20px; height: 20px; flex: none; }
+
+/* ---- 圆形图标按钮（导航栏、工具栏常用）---- */
+.lg-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--lg-hit);
+  height: var(--lg-hit);
+  padding: 0;
+  border-radius: 50%;
+  color: var(--lg-on-glass);
+  background: var(--lg-glass-tint);
+}
+.lg-icon-btn > svg { width: 22px; height: 22px; }
+
+/* ---- 工具栏分组：同一组按钮共享一块玻璃，组与组之间留空 ---- */
+.lg-group {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: var(--lg-radius-capsule);
+}
+.lg-group > .lg-icon-btn,
+.lg-group > .lg-btn {
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.lg-group > .lg-icon-btn::before, .lg-group > .lg-btn::before { display: none; }
+
+/* ---- 导航栏：玻璃按钮浮在内容上，标题本身不加玻璃 ---- */
+.lg-navbar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--lg-space-3);
+  padding: var(--lg-space-2) var(--lg-margin);
+  min-height: 56px;
+}
+.lg-navbar__title {
+  font: var(--lg-text-headline);
+  color: var(--lg-label);
+  text-align: center;
+  flex: 1;
+}
+
+/* ---- 滚动边缘效果：内容滚到浮动控件下面时柔和地溶解，代替硬分割线 ---- */
+.lg-scroll-edge {
+  position: fixed;
+  left: 0;
+  right: 0;
+  z-index: 15;
+  height: var(--lg-edge-h, 96px);
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px);
+}
+/* Soft：只做模糊 + 渐隐，不压暗也不提亮（HIG："不遮挡、不变暗，不像遮罩"） */
+.lg-scroll-edge--top {
+  top: 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 20%, transparent);
+  mask-image: linear-gradient(to bottom, #000 20%, transparent);
+}
+.lg-scroll-edge--bottom {
+  bottom: 0;
+  -webkit-mask-image: linear-gradient(to top, #000 20%, transparent);
+  mask-image: linear-gradient(to top, #000 20%, transparent);
+}
+/* Hard：更不透明的边界，用于 macOS、无背景的交互文字、固定表头 */
+.lg-scroll-edge--hard { --lg-edge-h: 64px; }
+.lg-scroll-edge--hard.lg-scroll-edge--top {
+  background: color-mix(in srgb, var(--lg-bg) 82%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent);
+  mask-image: linear-gradient(to bottom, #000 80%, transparent);
+}
+
+/* ---- 浮动标签栏：胶囊，左右留出边距；向下滚动时收缩 ---- */
+.lg-tabbar-wrap {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: max(env(safe-area-inset-bottom), 12px);
+  z-index: 30;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+  gap: var(--lg-space-3);
+  padding: 0 var(--lg-margin);
+  pointer-events: none;
+}
+.lg-tabbar-wrap > * { pointer-events: auto; }
+.lg-tabbar {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  padding: 4px;
+  height: 62px;
+  border-radius: var(--lg-radius-capsule);
+  transition:
+    height var(--lg-dur-morph) var(--lg-ease-morph),
+    padding var(--lg-dur-morph) var(--lg-ease-morph),
+    background-color var(--lg-dur-smooth) var(--lg-ease-smooth);
+}
+.lg-tab {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 72px;
+  padding: 0 var(--lg-space-3);
+  border-radius: var(--lg-radius-capsule);
+  font: 500 10px/12px var(--lg-font);
+  color: var(--lg-on-glass);
+  cursor: pointer;
+  transition:
+    min-width var(--lg-dur-morph) var(--lg-ease-morph),
+    color var(--lg-dur-smooth) var(--lg-ease-smooth),
+    opacity var(--lg-dur-smooth) var(--lg-ease-smooth);
+}
+.lg-tab > svg { width: 26px; height: 26px; }
+.lg-tab[aria-selected="true"] { color: var(--lg-accent); }
+/* 选中项下方的填充块（不是玻璃，避免玻璃叠玻璃） */
+.lg-tabbar__indicator {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  width: 0;
+  border-radius: var(--lg-radius-capsule);
+  background: var(--lg-fill-3);
+  transition:
+    transform var(--lg-dur-morph) var(--lg-ease-morph),
+    width var(--lg-dur-morph) var(--lg-ease-morph);
+}
+.lg-tabbar.is-minimized { height: 48px; }
+.lg-tabbar.is-minimized .lg-tab { min-width: 48px; }
+.lg-tabbar.is-minimized .lg-tab:not([aria-selected="true"]) { display: none; }
+.lg-tabbar.is-minimized .lg-tab > span { display: none; }
+.lg-tabbar-accessory { height: 62px; width: 62px; border-radius: 50%; display: grid; place-items: center; transition: width var(--lg-dur-morph) var(--lg-ease-morph), height var(--lg-dur-morph) var(--lg-ease-morph); }
+.lg-tabbar-wrap:has(.is-minimized) .lg-tabbar-accessory { height: 48px; width: 48px; }
+
+/* ---- 分段控件：轨道是填充色，选中块用弹簧滑动 ---- */
+.lg-seg {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 3px;
+  min-height: 36px;
+  border-radius: var(--lg-radius-capsule);
+  background: var(--lg-fill-3);
+}
+.lg-seg__thumb {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  border-radius: var(--lg-radius-capsule);
+  background: var(--lg-bg-3);
+  box-shadow: 0 3px 8px rgb(0 0 0 / 0.12), 0 1px 1px rgb(0 0 0 / 0.04);
+  transition:
+    transform var(--lg-dur-morph) var(--lg-ease-morph),
+    width var(--lg-dur-morph) var(--lg-ease-morph),
+    scale var(--lg-dur-press) var(--lg-ease-press);
+}
+.lg-seg.is-dragging .lg-seg__thumb { scale: 1.08; }
+.lg-seg__item {
+  position: relative;
+  z-index: 1;
+  padding: 0 var(--lg-space-4);
+  border-radius: var(--lg-radius-capsule);
+  font: 500 14px/20px var(--lg-font);
+  color: var(--lg-label);
+  cursor: pointer;
+}
+
+/* ---- 开关：静止时是白色滑块，按住时滑块变成透镜 ---- */
+.lg-switch {
+  position: relative;
+  display: inline-block;
+  width: 64px;
+  height: 28px;
+  flex: none;
+  border-radius: var(--lg-radius-capsule);
+  background: var(--lg-fill);
+  cursor: pointer;
+  transition: background-color var(--lg-dur-smooth) var(--lg-ease-smooth);
+}
+.lg-switch[aria-checked="true"] { background: var(--lg-green); }
+.lg-switch__thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 38px;
+  height: 24px;
+  border-radius: var(--lg-radius-capsule);
+  transition:
+    transform var(--lg-dur-bouncy) var(--lg-ease-bouncy),
+    scale var(--lg-dur-press) var(--lg-ease-press);
+}
+.lg-switch__thumb::after { display: none; }
+/* 静止态的实心白色盖在透镜上面 */
+.lg-switch__thumb > i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.15), 0 0 0 0.5px rgb(0 0 0 / 0.04);
+  transition: opacity var(--lg-dur-press) var(--lg-ease-press);
+}
+.lg-switch[aria-checked="true"] .lg-switch__thumb { transform: translateX(22px); }
+.lg-switch.is-pressed .lg-switch__thumb { scale: 1.45 1.6; }
+.lg-switch.is-pressed .lg-switch__thumb > i { opacity: 0; }
+
+/* ---- 滑块 ---- */
+.lg-slider {
+  --lg-value: 50%;
+  position: relative;
+  height: 28px;
+  min-width: 160px;
+  cursor: pointer;
+  touch-action: none;
+}
+.lg-slider__track {
+  position: absolute;
+  left: 0; right: 0; top: 50%;
+  height: 6px;
+  translate: 0 -50%;
+  border-radius: var(--lg-radius-capsule);
+  background: var(--lg-fill);
+  overflow: hidden;
+}
+.lg-slider__track::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--lg-value);
+  background: var(--lg-accent);
+}
+.lg-slider__thumb {
+  position: absolute;
+  top: 50%;
+  left: var(--lg-value);
+  width: 38px;
+  height: 24px;
+  translate: -50% -50%;
+  border-radius: var(--lg-radius-capsule);
+  transition: scale var(--lg-dur-press) var(--lg-ease-press);
+}
+.lg-slider__thumb::after { display: none; }
+.lg-slider__thumb > i {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: #fff;
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.15), 0 0 0 0.5px rgb(0 0 0 / 0.04);
+  transition: opacity var(--lg-dur-press) var(--lg-ease-press);
+}
+.lg-slider.is-dragging .lg-slider__thumb { scale: 1.5 1.7; }
+.lg-slider.is-dragging .lg-slider__thumb > i { opacity: 0; }
+
+/* ---- 菜单 / 弹出框：从触发它的按钮里"长"出来 ---- */
+.lg-menu {
+  min-width: 220px;
+  padding: 6px;
+  border-radius: var(--lg-radius-panel);
+  transform-origin: var(--lg-origin, top right);
+}
+.lg-menu__item {
+  display: flex;
+  align-items: center;
+  gap: var(--lg-space-3);
+  min-height: 44px;
+  padding: 0 var(--lg-space-3);
+  border-radius: 14px;
+  font: var(--lg-text-body);
+  color: var(--lg-on-glass);
+  cursor: pointer;
+}
+.lg-menu__item:hover { background: var(--lg-fill-3); }
+.lg-menu__item > svg { width: 20px; height: 20px; margin-left: auto; opacity: 0.8; }
+.lg-menu__sep { height: 0.5px; margin: 4px 12px; background: var(--lg-separator); }
+
+/* ---- 底部 sheet：半高时四周留边、内容透出来；全高时更不透明 ---- */
+.lg-sheet {
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  z-index: 50;
+  max-height: 50vh;
+  padding: var(--lg-space-5);
+  border-radius: var(--lg-radius-sheet);
+  transition:
+    left var(--lg-dur-morph) var(--lg-ease-morph),
+    right var(--lg-dur-morph) var(--lg-ease-morph),
+    bottom var(--lg-dur-morph) var(--lg-ease-morph),
+    max-height var(--lg-dur-morph) var(--lg-ease-morph),
+    border-radius var(--lg-dur-morph) var(--lg-ease-morph);
+}
+.lg-sheet.is-expanded {
+  --lg-tint-alpha: 0.86;
+  left: 0; right: 0; bottom: 0;
+  max-height: 92vh;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.lg-sheet__grabber {
+  width: 36px; height: 5px;
+  margin: -8px auto var(--lg-space-3);
+  border-radius: 3px;
+  background: var(--lg-label-3);
+}
+
+/* ---- 侧边栏（iPad / 桌面）：内嵌、浮在内容上；大元素不随背景翻转明暗 ---- */
+.lg-sidebar {
+  position: fixed;
+  top: 8px; bottom: 8px; left: 8px;
+  width: 280px;
+  padding: var(--lg-space-4) var(--lg-space-3);
+  border-radius: var(--lg-radius-window);
+  --lg-tint-alpha: calc(0.35 + var(--lg-frost) * 0.4);
+}
+
+/* ============================================================== 5. 同心圆角工具 */
+
+/* 子元素圆角 = 父元素圆角 − 内边距，保证同一圆心。父元素上设 --lg-parent-r 和 --lg-pad。 */
+.lg-concentric {
+  border-radius: max(var(--lg-min-r, 8px), calc(var(--lg-parent-r, var(--lg-radius-device)) - var(--lg-pad, 8px)));
+}
+
+/* ============================================================== 6. 无障碍 */
+
+/* 降低透明度：玻璃变得更"磨砂"，挡住更多背景 */
+@media (prefers-reduced-transparency: reduce) {
+  :root { --lg-frost: 1; }
+  .lg { --lg-tint-alpha: 0.88; }
+  .lg.lg--clear { --lg-glass-tint: rgb(30 30 34 / 0.85); --lg-blur-fallback: 30px; }
+}
+:root[data-reduce-transparency] { --lg-frost: 1; }
+:root[data-reduce-transparency] .lg { --lg-tint-alpha: 0.88; }
+
+/* 增强对比度：几乎纯黑/纯白，加明显描边 */
+@media (prefers-contrast: more) {
+  .lg {
+    --lg-tint-alpha: 0.92;
+    box-shadow: inset 0 0 0 1.5px var(--lg-on-glass), var(--lg-shadow);
+  }
+  .lg::before { display: none; }
+}
+
+/* 减弱动态效果：去掉弹性、缩放、果冻，只留短淡入淡出 */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --lg-ease-smooth: ease; --lg-ease-snappy: ease; --lg-ease-bouncy: ease;
+    --lg-ease-press: ease; --lg-ease-morph: ease;
+    --lg-dur-smooth: 200ms; --lg-dur-snappy: 200ms; --lg-dur-bouncy: 200ms;
+    --lg-dur-press: 100ms; --lg-dur-morph: 200ms;
+    --lg-press-scale: 1;
+  }
+  .lg-switch.is-pressed .lg-switch__thumb,
+  .lg-slider.is-dragging .lg-slider__thumb,
+  .lg-seg.is-dragging .lg-seg__thumb { scale: 1; }
+}
+
+/* 不支持 linear() 的旧浏览器退回贝塞尔 */
+@supports not (transition-timing-function: linear(0, 1)) {
+  :root {
+    --lg-ease-smooth: var(--lg-ease-out); --lg-ease-snappy: var(--lg-ease-out);
+    --lg-ease-bouncy: cubic-bezier(0.34, 1.4, 0.64, 1); --lg-ease-press: var(--lg-ease-out);
+    --lg-ease-morph: cubic-bezier(0.3, 1.2, 0.5, 1);
+  }
+}
+
+/* ============================================================== 7. 文字样式工具类 */
+
+.lg-type-large-title { font: var(--lg-text-large-title); letter-spacing: var(--lg-track-large-title); }
+.lg-type-large-title-em { font: var(--lg-text-large-title-em); letter-spacing: var(--lg-track-large-title); }
+.lg-type-title1 { font: var(--lg-text-title1); letter-spacing: var(--lg-track-title1); }
+.lg-type-title1-em { font: var(--lg-text-title1-em); letter-spacing: var(--lg-track-title1); }
+.lg-type-title2 { font: var(--lg-text-title2); letter-spacing: var(--lg-track-title2); }
+.lg-type-title2-em { font: var(--lg-text-title2-em); letter-spacing: var(--lg-track-title2); }
+.lg-type-title3 { font: var(--lg-text-title3); letter-spacing: var(--lg-track-title3); }
+.lg-type-title3-em { font: var(--lg-text-title3-em); letter-spacing: var(--lg-track-title3); }
+.lg-type-headline { font: var(--lg-text-headline); letter-spacing: var(--lg-track-headline); }
+.lg-type-headline-em { font: var(--lg-text-headline-em); letter-spacing: var(--lg-track-headline); }
+.lg-type-body { font: var(--lg-text-body); letter-spacing: var(--lg-track-body); }
+.lg-type-body-em { font: var(--lg-text-body-em); letter-spacing: var(--lg-track-body); }
+.lg-type-callout { font: var(--lg-text-callout); letter-spacing: var(--lg-track-callout); }
+.lg-type-callout-em { font: var(--lg-text-callout-em); letter-spacing: var(--lg-track-callout); }
+.lg-type-subhead { font: var(--lg-text-subhead); letter-spacing: var(--lg-track-subhead); }
+.lg-type-subhead-em { font: var(--lg-text-subhead-em); letter-spacing: var(--lg-track-subhead); }
+.lg-type-footnote { font: var(--lg-text-footnote); letter-spacing: var(--lg-track-footnote); }
+.lg-type-footnote-em { font: var(--lg-text-footnote-em); letter-spacing: var(--lg-track-footnote); }
+.lg-type-caption1 { font: var(--lg-text-caption1); letter-spacing: var(--lg-track-caption1); }
+.lg-type-caption1-em { font: var(--lg-text-caption1-em); letter-spacing: var(--lg-track-caption1); }
+.lg-type-caption2 { font: var(--lg-text-caption2); letter-spacing: var(--lg-track-caption2); }
+.lg-type-caption2-em { font: var(--lg-text-caption2-em); letter-spacing: var(--lg-track-caption2); }
