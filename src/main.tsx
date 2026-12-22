@@ -1200,7 +1200,14 @@ function Contribute({ lang, config, configError, retryConfig }: { lang: Lang; co
       S(await api("/submit", { method: "POST", body: f }));
       setSubmitted((n) => n + 1);
     } catch (e: any) {
-      E(lang === "ja" ? "送信できませんでした。入力内容と通信状態を確認し、もう一度お試しください。" : e.message);
+      const photoError = e.message === "Image too large" || e.message === "Image conversion failed" || e.name === "InvalidStateError";
+      E(lang === "ja"
+        ? e.message === "Image too large"
+          ? "画像が大きすぎます。12MB以下の画像を選択してください。"
+          : photoError
+            ? "画像を変換できませんでした。別の画像をお試しください。"
+            : "送信できませんでした。入力内容と通信状態を確認し、もう一度お試しください。"
+        : e.message);
       window.turnstile?.reset();
     } finally {
       B(false);
