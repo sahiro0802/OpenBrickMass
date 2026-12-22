@@ -422,7 +422,7 @@ async function route(r: Request, e: Env) {
     ].join("\r\n");
     return new Response(
       p.endsWith("csv")
-        ? csv
+        ? "\uFEFF" + csv
         : JSON.stringify({ license: "CC0-1.0", measurements: rows }, null, 2),
       {
         headers: {

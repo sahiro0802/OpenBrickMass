@@ -221,12 +221,34 @@ function useData(path: string) {
   return { data, error, refresh };
 }
 function Layout() {
-  const [lang, L] = useState<Lang>(() =>
-    localStorage.getItem("obm-lang") === "ja" ? "ja" : "en",
-  );
+  const [lang, L] = useState<Lang>(() => {
+    try {
+      const saved = localStorage.getItem("obm-lang");
+      if (saved === "ja" || saved === "en") return saved;
+    } catch {}
+    return navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en";
+  });
   const t = (a: string, b: string) => text(lang, a, b);
   const [url, P] = useState(location.pathname + location.search);
   const path = url.split("?")[0];
+  useEffect(() => {
+    const names: Record<string, [string, string]> = {
+      "/": ["Home", "ホーム"], "/database": ["Part database", "部品データベース"],
+      "/contribute": ["Contribute", "投稿"], "/identify": ["Identify", "部品特定"],
+      "/guide": ["Guide", "測定ガイド"], "/about": ["About", "概要"],
+      "/privacy": ["Privacy", "プライバシー"], "/status": ["Submission status", "投稿状況"],
+      "/contributors": ["Contributors", "貢献者"], "/admin": ["Administration", "管理画面"]
+    };
+    const title = names[path] ?? ["Page not found", "ページが見つかりません"];
+    const titleText = (lang === "ja" ? title[1] : title[0]) + " | OpenBrickMass";
+    const description = lang === "ja"
+      ? (title[1] + "。実測したブロック部品の重量を共有するオープンデータ。")
+      : (title[0] + " — independently measured brick weights, openly shared.");
+    document.title = titleText;
+    document.querySelector('meta[name="description"]')?.setAttribute("content", description);
+    document.querySelector('meta[property="og:title"]')?.setAttribute("content", titleText);
+    document.querySelector('meta[property="og:description"]')?.setAttribute("content", description);
+  }, [path, lang]);
   useEffect(() => {
     const listener = () => P(location.pathname + location.search);
     addEventListener("popstate", listener);
@@ -234,7 +256,7 @@ function Layout() {
   }, []);
   useEffect(() => {
     document.documentElement.lang = lang;
-    localStorage.setItem("obm-lang", lang);
+    try { localStorage.setItem("obm-lang", lang); } catch {}
   }, [lang]);
   // Theme: light / dark / system (default). The inline script in
   // index.html resolves it before first paint; here we keep it live —
@@ -268,6 +290,7 @@ function Layout() {
     if (p !== location.pathname + location.search) history.pushState({}, "", p);
     P(p);
     scrollTo(0, 0);
+    requestAnimationFrame(() => document.getElementById("main")?.focus());
   };
   useEffect(() => {
     const handle = (event: MouseEvent) => {
@@ -431,13 +454,13 @@ function Layout() {
           </div>
         </div>
       </header>
-      <main key={url} id="main">
+      <main key={path} id="main" tabIndex={-1}>
         {path === "/" ? (
           <Home lang={lang} link={link} stats={stats.data} />
         ) : path === "/database" ? (
           <Database lang={lang} />
         ) : path === "/contribute" ? (
-          <Contribute lang={lang} config={config.data} />
+          <Contribute lang={lang} config={config.data} configError={config.error} retryConfig={config.refresh} />
         ) : path === "/identify" ? (
           <Identify lang={lang} config={config.data} />
         ) : path === "/admin" ? (
@@ -446,8 +469,10 @@ function Layout() {
           <Status lang={lang} />
         ) : path === "/contributors" ? (
           <Contributors lang={lang} />
-        ) : (
+        ) : ["/guide", "/privacy", "/about"].includes(path) ? (
           <Info lang={lang} path={path} />
+        ) : (
+          <><PageHead title={t("Page not found", "ページが見つかりません")} desc={t("Check the address or return to the home page.", "URLを確認するか、ホームに戻ってください。")} /><a href="/">{t("Home", "ホーム")}</a></>
         )}
       </main>
       <footer data-tone="dark">
@@ -709,12 +734,35 @@ function Database({ lang }: { lang: Lang }) {
   const [q, Q] = useState(
       () => new URLSearchParams(location.search).get("q") ?? "",
     ),
-    [color, C] = useState("");
+    [color, C] = useState(() => {
+      const c = new URLSearchParams(location.search).get("color") ?? "";
+      return colors.includes(c) ? c : "";
+    }),
+    [debouncedQ, setDebouncedQ] = useState(q);
+  const searchRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedQ(q), 300);
+    return () => window.clearTimeout(timer);
+  }, [q]);
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (q) params.set("q", q); else params.delete("q");
+    if (color) params.set("color", color); else params.delete("color");
+    const query = params.toString();
+    history.replaceState(history.state, "", location.pathname + (query ? "?" + query : "") + location.hash);
+  }, [q, color]);
+  useEffect(() => {
+    const restore = () => {
+      const params = new URLSearchParams(location.search);
+      Q(params.get("q") ?? "");
+      const nextColor = params.get("color") ?? "";
+      C(colors.includes(nextColor) ? nextColor : "");
+    };
+    addEventListener("popstate", restore);
+    return () => removeEventListener("popstate", restore);
+  }, []);
   const { data, error } = useData(
-    "/measurements?q=" +
-      encodeURIComponent(q) +
-      "&color=" +
-      encodeURIComponent(color),
+    "/measurements?q=" + encodeURIComponent(debouncedQ) + "&color=" + encodeURIComponent(color),
   );
   const rows: Row[] = data ?? [];
   const groups = Object.values(
@@ -735,6 +783,7 @@ function Database({ lang }: { lang: Lang }) {
       />
       <div className="toolbar database-toolbar">
         <input
+          ref={searchRef}
           name="q"
           autoComplete="off"
           spellCheck={false}
@@ -764,8 +813,8 @@ function Database({ lang }: { lang: Lang }) {
         </a>
       </div>
       {error ? (
-        <p className="error" role="alert">{error}</p>
-      ) : !data ? (
+        <p className="error" role="alert">{t("Could not load data. Please try again.", "データを読み込めませんでした。再度お試しください。")}</p>
+      ) : !data || q !== debouncedQ ? (
         <p role="status">{t("Loading…", "読み込み中…")}</p>
       ) : !groups.length ? (
         q.trim() ? (
@@ -813,6 +862,7 @@ function Database({ lang }: { lang: Lang }) {
                 onClick={() => {
                   Q("");
                   C("");
+                  requestAnimationFrame(() => searchRef.current?.focus());
                 }}
               >
                 {t("Clear search", "検索をクリア")}
@@ -938,9 +988,11 @@ declare global {
 function Captcha({
   config,
   onToken,
+  lang,
 }: {
   config: Row | null;
   onToken: (v: string) => void;
+  lang: Lang;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -950,6 +1002,7 @@ function Captcha({
       if (ref.current && window.turnstile && id === undefined)
         id = window.turnstile.render(ref.current, {
           sitekey: config.siteKey,
+          language: lang === "ja" ? "ja" : "en",
           callback: onToken,
           "expired-callback": () => onToken(""),
           "error-callback": () => onToken(""),
@@ -976,7 +1029,7 @@ function Captcha({
     return () => {
       if (id !== undefined) window.turnstile?.remove(id);
     };
-  }, [config]);
+  }, [config, lang]);
   return <div ref={ref} />;
 }
 async function convert(f: File) {
@@ -999,7 +1052,7 @@ async function convert(f: File) {
     ),
   );
 }
-function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
+function Contribute({ lang, config, configError, retryConfig }: { lang: Lang; config: Row | null; configError: string; retryConfig: () => void }) {
   const t = (a: string, b: string) => text(lang, a, b);
   const params = new URLSearchParams(location.search);
   const initialPart = params.get("part") ?? "";
@@ -1032,14 +1085,22 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
     [formKey, setFormKey] = useState(0);
   const found = useData("/catalog?q=" + encodeURIComponent(part));
   const weight =
-    Number(quantity) > 0 && Number(mass) > 0
+    Number.isSafeInteger(Number(quantity)) && Number(quantity) >= 1 && Number(quantity) <= 100000 && Number(mass) > 0 && Number(mass) <= 1000000
       ? Number((Number(mass) / Number(quantity)).toPrecision(6))
       : null;
   const missing: string[] = [];
-  if (!(Number(quantity) >= 1))
-    missing.push(t("Enter the quantity.", "測定個数を入力してください。"));
-  if (!(Number(mass) > 0))
-    missing.push(t("Enter the total mass.", "合計重量を入力してください。"));
+  if (!Number.isSafeInteger(Number(quantity)) || Number(quantity) < 1 || Number(quantity) > 100000)
+    missing.push(t("Enter a whole quantity from 1 to 100,000.", "測定個数は1〜100,000の整数で入力してください。"));
+  if (!Number.isFinite(Number(mass)) || !(Number(mass) > 0) || Number(mass) > 1000000)
+    missing.push(t("Enter a total mass greater than 0 and up to 1,000,000 g.", "合計重量は0より大きく1,000,000 g以下で入力してください。"));
+  if (part.trim() && !partPattern.test(part.trim()))
+    missing.push(t("Enter a valid part number using letters, numbers, dots, underscores or hyphens.", "部品番号は半角英数字・ピリオド・アンダースコア・ハイフンで入力してください。"));
+  if (variant.trim().length > 80 || material.trim().length > 80)
+    missing.push(t("Variant and material must each be at most 80 characters.", "金型・材質はそれぞれ80文字以内で入力してください。"));
+  if (notes.trim().length > 500)
+    missing.push(t("Notes must be at most 500 characters.", "備考は500文字以内で入力してください。"));
+  if (credit && !nickname.trim())
+    missing.push(t("Enter a nickname to receive credit.", "名前を掲載するにはニックネームを入力してください。"));
   if (!res)
     missing.push(
       t(
@@ -1079,7 +1140,9 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
     missing.push(
       t("Consent to CC0 publication.", "CC0での公開に同意してください。"),
     );
-  if (config && !config.local && !token)
+  if (!config)
+    missing.push(configError ? t("Could not load spam-check settings. Retry.", "迷惑投稿対策の設定を取得できません。再読み込みしてください。") : t("Loading spam-check settings…", "迷惑投稿対策の設定を読み込み中…"));
+  else if (!config.local && !token)
     missing.push(
       t("Complete the spam check.", "迷惑投稿対策の確認を完了してください。"),
     );
@@ -1134,7 +1197,7 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
       S(await api("/submit", { method: "POST", body: f }));
       setSubmitted((n) => n + 1);
     } catch (e: any) {
-      E(e.message);
+      E(lang === "ja" ? "送信できませんでした。入力内容と通信状態を確認し、もう一度お試しください。" : e.message);
       window.turnstile?.reset();
     } finally {
       B(false);
@@ -1240,7 +1303,7 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
           </button>
           {catalog && (
             <div className="catalog">
-              {found.data?.length ? (
+              {found.error ? <p role="alert">{t("Could not load the catalog.", "カタログを読み込めませんでした。")} <button type="button" onClick={found.refresh}>{t("Retry", "再試行")}</button></p> : found.data === null ? <p role="status">{t("Loading…", "読み込み中…")}</p> : found.data.length ? (
                 found.data.map((r: Row) => (
                   <button
                     key={r.part_id}
@@ -1251,7 +1314,7 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
                       Cat(false);
                     }}
                   >
-                    {r.image_url && (
+                    {typeof r.image_url === "string" && r.image_url.startsWith("/") && !r.image_url.startsWith("//") && (
                       <img src={r.image_url} alt="" width="60" height="60" loading="lazy" />
                     )}
                     {r.part_id} ·{" "}
@@ -1437,7 +1500,8 @@ function Contribute({ lang, config }: { lang: Lang; config: Row | null }) {
               )}
             </label>
           )}
-          <Captcha config={config} onToken={T} />
+          {configError && <p className="error" role="alert">{t("Could not load spam-check settings.", "迷惑投稿対策の設定を取得できませんでした。")} <button type="button" className="secondary" onClick={retryConfig}>{t("Retry", "再試行")}</button></p>}
+          <Captcha config={config} onToken={T} lang={lang} />
           {error && (
             <p role="alert" className="error">
               {error}
@@ -1485,7 +1549,7 @@ function Identify({ lang, config }: { lang: Lang; config: Row | null }) {
       V("");
       refresh();
     } catch (e: any) {
-      M(e.message);
+      M(lang === "ja" ? "送信できませんでした。入力内容と通信状態を確認してください。" : e.message);
     }
     window.turnstile?.reset();
   }
@@ -1504,8 +1568,10 @@ function Identify({ lang, config }: { lang: Lang; config: Row | null }) {
       />
       {!report &&
         (error ? (
-          <p className="error" role="alert">{error}</p>
-        ) : !data?.length ? (
+          <p className="error" role="alert">{t("Could not load data. Please try again.", "データを読み込めませんでした。再度お試しください。")}</p>
+        ) : data === null ? (
+          <p role="status">{t("Loading…", "読み込み中…")}</p>
+        ) : !data.length ? (
           <Empty
             message={t(
               "No parts awaiting identification.",
@@ -1545,7 +1611,7 @@ function Identify({ lang, config }: { lang: Lang; config: Row | null }) {
               : t("Suggested part number", "提案する品番")}
             <input required value={value} onChange={(e) => V(e.target.value)} />
           </label>
-          <Captcha config={config} onToken={T} />
+          <Captcha config={config} onToken={T} lang={lang} />
           <button disabled={!config?.local && !token}>
             {t("Send", "送信")}
           </button>
@@ -1566,7 +1632,7 @@ function Status({ lang }: { lang: Lang }) {
       R(await post(p, { id, secret }));
       M("");
     } catch (e: any) {
-      M(e.message);
+      M(lang === "ja" ? "確認できませんでした。受付IDと秘密コードをご確認ください。" : e.message);
     }
   }
   return (
@@ -1605,7 +1671,9 @@ function Status({ lang }: { lang: Lang }) {
         <button
           type="button"
           className="secondary"
+          disabled={!id.trim() || !secret.trim()}
           onClick={() => {
+            if (!id.trim() || !secret.trim()) return;
             if (
               window.confirm(
                 t(
@@ -1631,7 +1699,7 @@ function Status({ lang }: { lang: Lang }) {
   );
 }
 function Contributors({ lang }: { lang: Lang }) {
-  const { data } = useData("/contributors");
+  const { data, error, refresh } = useData("/contributors");
   return (
     <>
       <PageHead
@@ -1642,7 +1710,7 @@ function Contributors({ lang }: { lang: Lang }) {
           "オープンデータへの貢献に感謝します。",
         )}
       />
-      {data?.length ? (
+      {error ? <p role="alert">{text(lang, "Could not load contributors.", "貢献者を読み込めませんでした。")} <button type="button" onClick={refresh}>{text(lang, "Retry", "再試行")}</button></p> : data === null ? <p role="status">{text(lang, "Loading…", "読み込み中…")}</p> : data.length ? (
         <div className="credits">
           {data.map((r: Row) => (
             <span key={r.name}>{r.name}</span>
@@ -1906,7 +1974,7 @@ function Admin({ lang }: { lang: Lang }) {
       M(
         e.message === "Forbidden"
           ? t("Incorrect access key.", "アクセスキーが正しくありません。")
-          : e.message,
+          : (lang === "ja" ? "管理画面を読み込めませんでした。通信状態を確認してください。" : e.message),
       );
     } finally {
       locked.current = false;
@@ -1928,7 +1996,7 @@ function Admin({ lang }: { lang: Lang }) {
       a.click();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     } catch (e: any) {
-      M(e.message);
+      M(lang === "ja" ? "操作できませんでした。通信状態と権限を確認してください。" : e.message);
     }
   }
   async function action(o: any) {
@@ -1973,7 +2041,7 @@ function Admin({ lang }: { lang: Lang }) {
       locked.current = false;
       await load(false, filter, 1, 1);
     } catch (e: any) {
-      M(e.message);
+      M(lang === "ja" ? "操作できませんでした。通信状態と権限を確認してください。" : e.message);
     } finally {
       locked.current = false;
       Busy(false);
@@ -1986,7 +2054,7 @@ function Admin({ lang }: { lang: Lang }) {
         desc={t("Authorized staff only.", "認証された運営メンバー専用。")}
       />
       {!data ? (
-        <div className="panel narrow">
+        <form className="panel narrow" onSubmit={(e) => { e.preventDefault(); void load(); }}>
           <p>
             {t(
               "Enter your private staff access key. It is never stored in this browser.",
@@ -2000,10 +2068,10 @@ function Admin({ lang }: { lang: Lang }) {
             value={key}
             onChange={(e) => K(e.target.value)}
           />
-          <button disabled={busy || !key} onClick={() => load()}>
+          <button type="submit" disabled={busy || !key}>
             {busy ? t("Connecting…", "接続中…") : t("Connect", "接続")}
           </button>
-        </div>
+        </form>
       ) : (
         <>
           <div className="toolbar">
@@ -2281,7 +2349,7 @@ function Admin({ lang }: { lang: Lang }) {
                       Logs(r);
                       SetLogsLoaded(true);
                     })
-                    .catch((e) => M(e.message));
+                    .catch((e) => M(lang === "ja" ? "操作できませんでした。通信状態と権限を確認してください。" : e.message));
                 }}
               >
                 {t("Audit logs", "監査ログ")}
@@ -2313,7 +2381,7 @@ function Admin({ lang }: { lang: Lang }) {
                         ),
                       ),
                     )
-                    .catch((e) => M(e.message));
+                    .catch((e) => M(lang === "ja" ? "操作できませんでした。通信状態と権限を確認してください。" : e.message));
                 }}
               >
                 {t("Test photo storage", "写真保存をテスト")}

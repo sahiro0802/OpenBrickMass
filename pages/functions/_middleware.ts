@@ -51,6 +51,12 @@ export const onRequest: PagesFunction<PreviewEnv> = async ({
         },
       });
   }
+  const url = new URL(request.url);
+  const cleanPath = url.pathname === "/" ? "/" : url.pathname.replace(/\/+$/, "");
+  if (url.pathname !== cleanPath && request.method === "GET") {
+    url.pathname = cleanPath;
+    return Response.redirect(url.toString(), 308);
+  }
   const response = await next();
   const headers = new Headers(response.headers);
   headers.set("X-Content-Type-Options", "nosniff");
@@ -66,6 +72,26 @@ export const onRequest: PagesFunction<PreviewEnv> = async ({
   if (env.OBM_PUBLIC !== "1") {
     headers.set("Cache-Control", "private, no-store");
     headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  const names: Record<string, string> = {
+    "/": "Home", "/database": "Part database", "/contribute": "Contribute",
+    "/identify": "Identify a part", "/guide": "Measurement guide",
+    "/about": "About", "/privacy": "Privacy", "/contributors": "Contributors",
+    "/status": "Submission status", "/admin": "Administration"
+  };
+  const isHtml = headers.get("Content-Type")?.includes("text/html");
+  if (isHtml) {
+    const title = (names[cleanPath] ?? "Page not found") + " | OpenBrickMass";
+    const description = names[cleanPath]
+      ? names[cleanPath] + " — independently measured brick weights, openly shared."
+      : "The requested page was not found.";
+    const body = (await response.text())
+      .replace(/<title>[^<]*<\/title>/, "<title>" + title + "</title>")
+      .replace(/(<meta\s+name="description"\s+content=")[^"]*"/, "$1" + description + '"')
+      .replace(/(<meta\s+property="og:title"\s+content=")[^"]*"/, "$1" + title + '"')
+      .replace(/(<meta\s+property="og:description"\s+content=")[^"]*"/, "$1" + description + '"');
+    if (!names[cleanPath]) headers.set("X-Robots-Tag", "noindex");
+    return new Response(body, {status: names[cleanPath] ? response.status : 404, headers});
   }
   return new Response(response.body, {
     status: response.status,

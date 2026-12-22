@@ -30,7 +30,8 @@ export function validate(o: Record<string, unknown>, hasPartPhoto: boolean) {
   if (o.original !== true || o.cc0 !== true)
     throw Error("Original measurement and CC0 consent required");
   const color = String(o.color ?? "unknown").trim();
-  if (!color || color.length > 64) throw Error("Invalid color");
+  const acceptedColors = new Set(["unknown", "Black", "White", "Light Bluish Gray", "Dark Bluish Gray", "Light Gray", "Dark Gray", "Red", "Blue", "Yellow", "Green", "Tan", "Orange", "Brown", "Transparent", "Other"]);
+  if (!acceptedColors.has(color)) throw Error("Invalid color");
   const nickname =
     o.credit === true
       ? String(o.nickname ?? "")

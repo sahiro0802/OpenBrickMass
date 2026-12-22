@@ -537,3 +537,38 @@ test("Pages security headers on HTML and preview remains fail closed", async () 
     401,
   );
 });
+
+test("route status, canonical trailing slash, and route-specific metadata", async () => {
+  const { onRequest } = await import("../pages/functions/_middleware.ts");
+  const next = async () => new Response(
+    '<html><head><title>OpenBrickMass</title><meta name="description" content="old"><meta property="og:title" content="old"><meta property="og:description" content="old"></head></html>',
+    {headers:{"Content-Type":"text/html"}}
+  );
+  const env = {OBM_PUBLIC:"1"};
+  const run = async path => onRequest({request:new Request("https://openbrickmass.pages.dev"+path),env,next});
+  const missing = await run("/nonexistent-xyz");
+  assert.equal(missing.status,404);
+  assert.match(await missing.text(),/Page not found/);
+  assert.equal(missing.headers.get("X-Robots-Tag"),"noindex");
+  const canonical = await run("/database/?q=2780");
+  assert.equal(canonical.status,308);
+  assert.equal(canonical.headers.get("Location"),"https://openbrickmass.pages.dev/database?q=2780");
+  const guide = await run("/guide");
+  assert.equal(guide.status,200);
+  assert.match(await guide.text(),/Measurement guide/);
+  assert.equal((await run("/DATABASE")).status,404);
+});
+
+test("invalid color is rejected and all documented colors remain valid", () => {
+  const base = {part_id:"2780", quantity:1, total_g:1, resolution_g:0.01, original:true, cc0:true};
+  assert.throws(()=>validate({...base,color:"arbitrary"},false),/Invalid color/);
+  for (const color of ["unknown","Black","White","Light Bluish Gray","Dark Bluish Gray","Light Gray","Dark Gray","Red","Blue","Yellow","Green","Tan","Orange","Brown","Transparent","Other"]) {
+    assert.equal(validate({...base,color},false).color,color);
+  }
+});
+
+test("CSV export begins with UTF-8 BOM for spreadsheets", async () => {
+  const {req} = setup();
+  const bytes = new Uint8Array(await (await req("/export.csv")).arrayBuffer());
+  assert.deepEqual(Array.from(bytes.slice(0,3)), [0xef,0xbb,0xbf]);
+});
