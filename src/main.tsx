@@ -205,6 +205,7 @@ function useData(path: string) {
     const controller = new AbortController();
     request.current = controller;
     setError("");
+    setData(null);
     api(path, { signal: controller.signal })
       .then((value) => {
         if (!controller.signal.aborted) setData(value);
@@ -1101,6 +1102,8 @@ function Contribute({ lang, config, configError, retryConfig }: { lang: Lang; co
     missing.push(t("Notes must be at most 500 characters.", "備考は500文字以内で入力してください。"));
   if (credit && !nickname.trim())
     missing.push(t("Enter a nickname to receive credit.", "名前を掲載するにはニックネームを入力してください。"));
+  if (credit && (nickname.normalize("NFKC").trim().replace(/\s+/g, " ").length > 48 || /[\x00-\x1f\x7f]/.test(nickname)))
+    missing.push(t("Enter a nickname of at most 48 characters without control characters.", "ニックネームは48文字以内で、制御文字を含めず入力してください。"));
   if (!res)
     missing.push(
       t(
