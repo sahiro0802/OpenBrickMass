@@ -30,6 +30,8 @@ function setup(overrides = {}) {
       "utf8",
     ),
   );
+  db.exec(readFileSync(new URL("../migrations/0004_public_dataset.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0005_api_keys.sql", import.meta.url), "utf8"));
   const prepare = (sql) => ({
     bind(...args) {
       const s = db.prepare(sql);
@@ -571,4 +573,32 @@ test("CSV export begins with UTF-8 BOM for spreadsheets", async () => {
   const {req} = setup();
   const bytes = new Uint8Array(await (await req("/export.csv")).arrayBuffer());
   assert.deepEqual(Array.from(bytes.slice(0,3)), [0xef,0xbb,0xbf]);
+});
+
+test("public v1 sync through the real worker router follows moderation", async () => {
+  const { req, submit, action } = setup();
+  const start = await (await req("/v1/dataset/version")).json();
+  const receipt = await (await submit({part_id: "sync-fixture"})).json();
+  assert.equal((await (await req("/v1/dataset/version")).json()).version, start.version);
+  assert.equal((await action({id: receipt.id, action:"approve"})).status, 200);
+  const approved = await (await req("/v1/dataset/changes?"+new URLSearchParams({since:start.version}))).json();
+  assert.equal(approved.changes[0].measurement.part_id, "sync-fixture");
+  assert.equal(approved.changes[0].measurement.weight_g, 3);
+  assert.equal((await action({id: receipt.id, action:"withdraw"})).status, 200);
+  const withdrawn = await (await req("/v1/dataset/changes?"+new URLSearchParams({since:approved.version}))).json();
+  assert.deepEqual(withdrawn.changes,[{op:"delete",id:receipt.id}]);
+});
+
+test("admin API key issuance and revocation integrates with worker router",async()=>{
+  const { req }=setup();
+  const issue={method:"POST",body:{action:"issue",label:"test-only"}};
+  assert.equal((await req("/admin/api-keys",issue)).status,403);
+  const response=await req("/admin/api-keys",{...issue,admin:true});
+  assert.equal(response.status,201);
+  const key=await response.json();
+  assert.match(key.api_key,/^obm_[a-f0-9]{64}$/);
+  const keys=await (await req("/admin/api-keys",{admin:true})).json();
+  assert.equal(keys.keys[0].id,key.id);
+  assert.equal(keys.keys[0].token_hash,undefined);
+  assert.equal((await req("/admin/api-keys",{method:"POST",admin:true,body:{action:"revoke",id:key.id}})).status,200);
 });

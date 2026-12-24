@@ -15,6 +15,10 @@ An independent, community-driven database of measured construction-brick masses.
 - JSON/CSV CC0 export of approved measurement fields only.
 - Server-side moderation paging, status filters and confirmation for irreversible actions.
 
+## Public API v1
+
+Read-only approved measurements (anonymous or optional free keys), including versioned incremental sync for offline clients. See [API guide](docs/PUBLIC_API.md) and [OpenAPI 3.1](public/openapi.json). Deployment requires migrations 0004 and 0005 before the Worker is updated. See [hybrid distribution and API keys](docs/HYBRID_API.md).
+
 ## Local development
 Node.js 24+, npm. Use two terminals:
     

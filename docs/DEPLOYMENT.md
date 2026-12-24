@@ -22,3 +22,25 @@ Nine isolated tests pass and production build passes. Live owner authentication 
 - Admin queue uses 25-record server-side pages; status filters, separately paged reports and page-scoped proposals. Offset pagination is bounded, with deterministic ordering; for very large datasets monitor D1 read quotas and consider indexed cursor pagination.
 - Owner token remains unchanged. A longer random owner token (32 bytes recommended) is an optional owner-controlled rotation, not a migration requirement.
 - UI smoke: install Python Playwright and a Chromium browser, then run `python tests/ui_smoke.py` (or set `OBM_CHROMIUM` to an installed Chromium executable). All data in tests is isolated.
+
+
+## Public API v1 rollout
+- Keep the public Pages service binding and private Worker unchanged; no separate publicly accessible Worker URL or paid service is needed.
+- Run `npm test` and `npm run build`; validate migration 0004 against an isolated D1/SQLite database with existing approved data.
+- Inspect pending D1 migrations and create/confirm a recoverable backup before production schema changes:
+  `npx wrangler d1 migrations list obm --remote`.
+- With production approval, apply pending migration 0004 using
+  `npx wrangler d1 migrations apply obm --remote`. It creates only revision tracking tables, indexes and triggers, seeding from already approved data. No fake measurements, destructive schema changes or credentials.
+- Deploy the Worker with its existing production variables/secrets intact: `npx wrangler deploy`.
+- Deploy Pages via its normal build to publish `/openapi.json`. No new binding is needed.
+- Smoke-test read-only endpoints from the actual Pages origin: `/api/v1/health`, `/api/v1/dataset/version` (including ETag/304), `/api/v1/dataset/changes`, `/api/v1/parts`, and `/api/v1/stats`. Confirm legacy endpoints still respond. Do not insert fictitious measurements into production.
+- Monitor Worker requests and D1 rows read/written; add deployment-level abuse protection before broad promotion. Clients must back off and sync only when needed. Tombstones are intentionally retained to support clients returning after long offline periods; if compacted, rotate the epoch and require a full resync.
+- After restoring an older database backup, rotate the epoch before reopening the API: `UPDATE public_dataset_state SET epoch=lower(hex(randomblob(16))) WHERE singleton=1;` (a deliberate operator action). Clients then full-resync rather than mistaking reused revision numbers for current data.
+- In case of rollback, redeploy the previous Worker; the additive migration can remain in place and track approved changes without exposing new endpoint responses.
+
+## Hybrid API and static distribution
+Migration 0005 adds hashed public API keys. Deploy 0004 and 0005 before updating
+the Worker, including the four native rate-limit bindings. See
+[HYBRID_API.md](HYBRID_API.md) for provisioning the separate static-only Pages
+project, opt-in publication workflow, free-plan constraints, and rollback.
+The static workflow is disabled until explicitly enabled by the operator.

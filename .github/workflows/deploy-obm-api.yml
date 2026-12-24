@@ -1,0 +1,58 @@
+name: Deploy OBM API production
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Enter deploy-openbrickmass-api to confirm production migration and deployment"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: obm-api-production-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && inputs.confirmation == 'deploy-openbrickmass-api'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: python3 -m unittest discover -s tests -p test_static_dataset.py
+      - run: npm run build
+      - name: Validate Worker bundle and configuration
+        run: npx wrangler deploy --dry-run --outdir "$RUNNER_TEMP/obm-worker"
+      - name: Validate remote schema and recovery point
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_OBM_DEPLOY_TOKEN }}
+        run: |
+          set -euo pipefail
+          npx wrangler d1 time-travel info obm --json > /dev/null
+          pending="$(npx wrangler d1 migrations list obm --remote)"
+          echo "$pending"
+          if echo "$pending" | grep -Eq '000[123]_'; then
+            echo "::error::Unexpected pending baseline migrations. Stop and inspect production migration history."
+            exit 1
+          fi
+      - name: Apply D1 migrations
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_OBM_DEPLOY_TOKEN }}
+        run: npx wrangler d1 migrations apply obm --remote
+      - name: Deploy production Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_OBM_DEPLOY_TOKEN }}
+        run: npx wrangler deploy
+      - name: Verify public API without credentials
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-all-errors https://openbrickmass.pages.dev/api/v1/health | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["status"] == "ok" and x["schema_version"] == 1'
+          curl --fail --silent --show-error https://openbrickmass.pages.dev/api/v1/dataset/version | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["schema_version"] == 1 and x["license"] == "CC0-1.0"'
+          curl --fail --silent --show-error https://openbrickmass.pages.dev/api/v1/dataset/changes | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["schema_version"] == 1 and isinstance(x["changes"], list)'

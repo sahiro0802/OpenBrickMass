@@ -7,3 +7,6 @@ dist/
 *.log
 
 pages/dist/
+
+static-dist/
+__pycache__/
