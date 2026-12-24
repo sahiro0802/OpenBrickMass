@@ -68,7 +68,10 @@ async function boundedJson(r:Request):Promise<any> {
 export async function verifyIssueChallenge(e:SelfServiceEnv,token:string,requestFetch:typeof fetch=fetch) {
   try {
     const res=await requestFetch("https://challenges.cloudflare.com/turnstile/v0/siteverify",{
-      method:"POST", redirect:"error", signal:AbortSignal.timeout(8000),
+      // The production compatibility date predates fetch_redirect_error. Manual
+      // prevents forwarding the secret/token and non-2xx below rejects redirects.
+      method:"POST", redirect:"manual", signal:AbortSignal.timeout(8000),
+      headers:{"Content-Type":"application/x-www-form-urlencoded"},
       body:new URLSearchParams({secret:e.TURNSTILE_SECRET??"",response:token})
     });
     if(!res.ok)return false;
