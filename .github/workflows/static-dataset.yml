@@ -1,0 +1,45 @@
+name: Publish static dataset
+on:
+  workflow_dispatch:
+    inputs:
+      bootstrap:
+        description: "Initial publish or repair: generate a full snapshot"
+        type: boolean
+        default: false
+  schedule:
+    - cron: "17 */6 * * *"
+permissions:
+  contents: read
+concurrency:
+  group: obm-static-dataset
+  cancel-in-progress: false
+jobs:
+  publish:
+    # Explicit operator opt-in and default branch only; never publish PR fixtures.
+    if: github.ref == 'refs/heads/main' && vars.OBM_STATIC_PUBLISH_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Prepare approved dataset
+        env:
+          OBM_PUBLISHER_API_KEY: ${{ secrets.OBM_PUBLISHER_API_KEY }}
+        run: |
+          if [ "${{ inputs.bootstrap }}" = "true" ]; then
+            python3 scripts/publish_dataset.py --out static-dist --bootstrap
+          else
+            python3 scripts/publish_dataset.py --out static-dist
+          fi
+      - name: Deploy static-only Pages project
+        if: hashFiles('static-dist/manifest.json') != ''
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+        run: |
+          cd "$RUNNER_TEMP"
+          "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" pages deploy "$GITHUB_WORKSPACE/static-dist" --project-name openbrickmass-data --branch main

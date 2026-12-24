@@ -37,3 +37,10 @@ Nine isolated tests pass and production build passes. Live owner authentication 
 - Monitor Worker requests and D1 rows read/written; add deployment-level abuse protection before broad promotion. Clients must back off and sync only when needed. Tombstones are intentionally retained to support clients returning after long offline periods; if compacted, rotate the epoch and require a full resync.
 - After restoring an older database backup, rotate the epoch before reopening the API: `UPDATE public_dataset_state SET epoch=lower(hex(randomblob(16))) WHERE singleton=1;` (a deliberate operator action). Clients then full-resync rather than mistaking reused revision numbers for current data.
 - In case of rollback, redeploy the previous Worker; the additive migration can remain in place and track approved changes without exposing new endpoint responses.
+
+## Hybrid API and static distribution
+Migration 0005 adds hashed public API keys. Deploy 0004 and 0005 before updating
+the Worker, including the four native rate-limit bindings. See
+[HYBRID_API.md](HYBRID_API.md) for provisioning the separate static-only Pages
+project, opt-in publication workflow, free-plan constraints, and rollback.
+The static workflow is disabled until explicitly enabled by the operator.

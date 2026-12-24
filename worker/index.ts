@@ -1,3 +1,4 @@
+import { checkApiAccess, manageApiKeys, type ApiAccessEnv } from "./api-access.ts";
 import { publicApi } from "./public-api.ts";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import {
@@ -8,7 +9,7 @@ import {
   jpegSafe,
   partPattern,
 } from "./core.ts";
-interface Env {
+interface Env extends ApiAccessEnv {
   DB: D1Database;
   PUBLIC_ORIGIN: string;
   UNKNOWN_LIMIT: string;
@@ -329,7 +330,15 @@ async function route(r: Request, e: Env) {
     p = u.pathname,
     db = e.DB,
     m = r.method;
-  if (p === "/api/v1" || p.startsWith("/api/v1/")) return publicApi(r, db);
+  if (p === "/api/v1" || p.startsWith("/api/v1/")) {
+    const denied = await checkApiAccess(r,e);
+    return denied ?? publicApi(r, db);
+  }
+  // Legacy public reads share the same protection; avoid a second unmetered API path.
+  if (["/api/measurements","/api/catalog","/api/stats","/api/contributors","/api/export.json","/api/export.csv"].includes(p)) {
+    const denied=await checkApiAccess(r,e);
+    if (denied) return denied;
+  }
   const origin = r.headers.get("Origin");
   if (
     m !== "GET" &&
@@ -671,6 +680,7 @@ async function route(r: Request, e: Env) {
         .bind(source)
         .run();
     if (p === "/api/admin/me") return json(actor);
+    if (p === "/api/admin/api-keys") return manageApiKeys(r,db,actor.role);
     if (p === "/api/admin/storage-test" && m === "POST") {
       if (actor.role !== "owner") return err("Forbidden", 403);
       const paused = await db

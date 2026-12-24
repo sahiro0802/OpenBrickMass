@@ -1,11 +1,11 @@
 # OpenBrickMass Public API v1 / 公開API
-Read-only, API-key-free access to approved, independently measured weights.
+Read-only, anonymous or optional free-key access to approved, independently measured weights.
 Production base URL (after deployment): `https://openbrickmass.pages.dev/api/v1`.
 The existing website endpoints remain compatible. The public data is CC0-1.0;
 see [DATA_LICENSE.md](../DATA_LICENSE.md). Never treat estimates as measured data.
 
 承認済み実測値のみを取得する公開・読み取り専用APIです。ユーザー登録や
-APIキーは不要です。無料枠で運用し、容量・負荷に応じて利用を制限する場合があります。
+APIキーなしでも利用できます。任意の無料キーで上限を引き上げられます。無料枠で運用し、容量・負荷に応じて利用を制限する場合があります。
 
 | GET endpoint | Purpose |
 | --- | --- |
@@ -118,7 +118,6 @@ For part list and lookup, send the returned `next_cursor` as `after`.
 Those exploratory endpoints are not guaranteed to represent one immutable
 snapshot across requests; use the dataset synchronization endpoint for that.
 
-The API is public and CORS-enabled for GET requests; no credentials required.
+The API is public and CORS-enabled for GET requests; no credentials required. Optional free keys use the X-OBM-API-Key header.
 Write methods are rejected. Network errors, 429 or 503 should be retried with
-exponential backoff, not an immediate polling loop. Initial rate limiting is
-a deployment-level concern, not a guaranteed per-client quota.
+exponential backoff, not an immediate polling loop. Native rate limits are approximate per Cloudflare location, not a guaranteed global quota. See [Hybrid API & static distribution](HYBRID_API.md).

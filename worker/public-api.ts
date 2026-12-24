@@ -7,8 +7,8 @@ const maxLimit = 200;
 const headers = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, OPTIONS",
-  "Access-Control-Allow-Headers": "If-None-Match",
-  "Access-Control-Expose-Headers": "ETag",
+  "Access-Control-Allow-Headers": "If-None-Match, X-OBM-API-Key",
+  "Access-Control-Expose-Headers": "ETag, Retry-After",
   "Cache-Control": "no-store",
   "X-Content-Type-Options": "nosniff",
 };
