@@ -99,6 +99,8 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Withdraw',exact=True).click()
     assert not writes
     page.get_by_role('link',name='Check submission',exact=True).click()
+    page.get_by_label('ID',exact=True).fill('fixture-receipt')
+    page.get_by_label('Private code',exact=True).fill('fixture-secret')
     page.once('dialog',lambda dialog: dialog.dismiss())
     page.get_by_role('button',name='Remove my nickname').click()
     assert not writes
