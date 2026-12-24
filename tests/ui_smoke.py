@@ -124,6 +124,8 @@ with sync_playwright() as p:
     page.get_by_role('button',name='Withdraw',exact=True).click()
     assert not writes
     page.get_by_role('link',name='Check submission',exact=True).click()
+    page.get_by_label('ID',exact=True).fill('fixture-receipt')
+    page.get_by_label('Private code',exact=True).fill('fixture-secret')
     page.once('dialog',lambda dialog: dialog.dismiss())
     page.get_by_role('button',name='Remove my nickname').click()
     assert not writes
@@ -138,4 +140,4 @@ with sync_playwright() as p:
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert not errors,errors
     browser.close()
-print('PASS: SPA navigation, search reset, admin filters/paging, three confirmation cancellations, Japanese form, mobile overflow, CSP, no JS errors (stub API)')
+print('PASS: self-service key issuance/revocation, SPA navigation, search reset, admin filters/paging, three confirmation cancellations, Japanese form, mobile overflow, CSP, no JS errors (stub API)')
