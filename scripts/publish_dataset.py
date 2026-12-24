@@ -67,7 +67,8 @@ class Client:
         self.key=key
         self.opener=build_opener(NoRedirect())
     def fetch(self,url,api=False):
-        headers={"Accept":"application/json","Cache-Control":"no-cache"}
+        headers={"Accept":"application/json","Cache-Control":"no-cache",
+                 "User-Agent":"OpenBrickMass-Static-Publisher/1.0 (+https://github.com/sahiro0802/OpenBrickMass)"}
         if api:
             if not url.startswith(API+"/"):
                 raise ValueError("Unapproved API origin")
