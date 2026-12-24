@@ -77,7 +77,7 @@ export const onRequest: PagesFunction<PreviewEnv> = async ({
     "/": "Home", "/database": "Part database", "/contribute": "Contribute",
     "/identify": "Identify a part", "/guide": "Measurement guide",
     "/about": "About", "/privacy": "Privacy", "/contributors": "Contributors",
-    "/status": "Submission status", "/admin": "Administration"
+    "/status": "Submission status", "/admin": "Administration", "/developers": "API & keys"
   };
   const isHtml = headers.get("Content-Type")?.includes("text/html");
   if (isHtml) {

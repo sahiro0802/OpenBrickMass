@@ -178,6 +178,7 @@ const nav = [
   ["/identify", "Identify", "部品特定"],
   ["/guide", "Guide", "測定ガイド"],
   ["/about", "About", "概要"],
+  ["/developers", "API", "API"],
 ];
 const text = (l: Lang, en: string, ja: string) => (l === "en" ? en : ja);
 const Logo = () => (
@@ -238,7 +239,8 @@ function Layout() {
       "/contribute": ["Contribute", "投稿"], "/identify": ["Identify", "部品特定"],
       "/guide": ["Guide", "測定ガイド"], "/about": ["About", "概要"],
       "/privacy": ["Privacy", "プライバシー"], "/status": ["Submission status", "投稿状況"],
-      "/contributors": ["Contributors", "貢献者"], "/admin": ["Administration", "管理画面"]
+      "/contributors": ["Contributors", "貢献者"], "/admin": ["Administration", "管理画面"],
+      "/developers": ["API & keys", "API・キー発行"]
     };
     const title = names[path] ?? ["Page not found", "ページが見つかりません"];
     const titleText = (lang === "ja" ? title[1] : title[0]) + " | OpenBrickMass";
@@ -324,6 +326,7 @@ function Layout() {
           "/status",
           "/contributors",
           "/admin",
+          "/developers",
         ].includes(dest.pathname)
       )
         return;
@@ -464,6 +467,8 @@ function Layout() {
           <Contribute lang={lang} config={config.data} configError={config.error} retryConfig={config.refresh} />
         ) : path === "/identify" ? (
           <Identify lang={lang} config={config.data} />
+        ) : path === "/developers" ? (
+          <Developers lang={lang} />
         ) : path === "/admin" ? (
           <Admin lang={lang} />
         ) : path === "/status" ? (
@@ -487,6 +492,7 @@ function Layout() {
           </p>
         </div>
         <div>
+          <a href="/developers">{t("API & keys", "API・キー発行")}</a>
           <a href="/guide">{t("Measurement guide", "測定ガイド")}</a>
           <a href="/privacy">{t("Privacy", "プライバシー")}</a>
           <a href="/about">{t("About & licenses", "概要・ライセンス")}</a>
@@ -1931,6 +1937,114 @@ function Info({ lang, path }: { lang: Lang; path: string }) {
     </>
   );
 }
+function Developers({ lang }: { lang: Lang }) {
+  const t = (en: string, ja: string) => text(lang, en, ja);
+  const [staffKey, setStaffKey] = useState("");
+  const [keys, setKeys] = useState<Row[] | null>(null);
+  const [next, setNext] = useState<string | null>(null);
+  const [label, setLabel] = useState("");
+  const [issued, setIssued] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const lock = useRef(false);
+  const headers = { "X-OBM-Staff-Token": staffKey };
+  const failure = () => t("Request failed. Check your connection and owner/admin permissions.", "操作に失敗しました。通信状態と管理者権限を確認してください。");
+  const load = async (after = "") => {
+    const result = await api("/admin/api-keys" + (after ? "?" + new URLSearchParams({ after }) : ""), { headers });
+    if (!Array.isArray(result.keys)) throw Error("Unexpected response");
+    setKeys(result.keys);
+    setNext(result.next_cursor ?? null);
+  };
+  async function perform(task: () => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setMessage("");
+    try { await task(); }
+    catch { setMessage(failure()); }
+    finally { lock.current = false; setBusy(false); }
+  }
+  async function issue() {
+    if (!label.trim()) return;
+    await perform(async () => {
+      const result = await post("/admin/api-keys", { action: "issue", label: label.trim() }, headers);
+      if (typeof result.api_key !== "string" || !/^obm_[a-f0-9]{64}$/.test(result.api_key)) throw Error("Unexpected response");
+      setIssued(result.api_key);
+      setLabel("");
+      await load();
+    });
+  }
+  async function revoke(id: string) {
+    if (!window.confirm(t("Revoke this public API key? Requests using it will be rejected.", "このAPIキーを失効させますか？以後、このキーによるアクセスは拒否されます。"))) return;
+    await perform(async () => {
+      await post("/admin/api-keys", { action: "revoke", id }, headers);
+      await load();
+    });
+  }
+  return (
+    <>
+      <PageHead title={t("API & keys", "API・キー発行")} desc={t("Use independently measured, CC0 brick weights in your own application.", "独立して実測されたCC0の部品重量を、アプリケーションで利用できます。")} />
+      <section className="panel">
+        <h2>{t("Public API", "公開API")}</h2>
+        <p>{t("No account or API key is required. Anonymous requests are limited to approximately 30 per minute per IP and location. Optional free keys allow approximately 120 requests per minute per key and location.", "アカウント・APIキーなしで利用できます。匿名は拠点ごとにIPあたり概算30回/分、任意の無料キーは拠点ごとにキーあたり概算120回/分です。")}</p>
+        <p>{t("Use the X-OBM-API-Key request header if you have a key. Never share keys in URLs or public code.", "キーを使用する場合は X-OBM-API-Key リクエストヘッダーに指定してください。URLや公開コードにキーを含めないでください。")}</p>
+        <div className="toolbar">
+          <a href="https://github.com/sahiro0802/OpenBrickMass/blob/main/docs/PUBLIC_API.md">{t("API documentation", "API仕様")}</a>
+          <a href="/api/v1/health">{t("API health", "API稼働状況")}</a>
+          <a href="https://openbrickmass-data.pages.dev/manifest.json">{t("Static dataset", "静的データ")}</a>
+        </div>
+      </section>
+      <section className="panel">
+        <h2>{t("Free API key", "無料APIキー")}</h2>
+        <p>{t("Keys are issued by project administrators. Contact the maintainers to request one; do not post secrets or personal information in public issues. The public API and bulk downloads remain available without a key.", "キーは運営管理者が発行します。必要な場合は運営へ発行を依頼してください。公開Issueに秘密情報や個人情報を書かないでください。匿名APIと一括ダウンロードはキーなしで利用できます。")}</p>
+        <a href="https://github.com/sahiro0802/OpenBrickMass">{t("Project repository", "プロジェクトのGitHub")}</a>
+      </section>
+      <section className="panel">
+        <h2>{t("Issue and manage API keys", "APIキーの発行・管理")}</h2>
+        <p>{t("Owner and admin only. Staff credentials and newly issued keys are not saved in browser storage.", "オーナー・管理者専用です。スタッフキーと発行したキーはブラウザのストレージに保存しません。")}</p>
+        {keys === null ? (
+          <form onSubmit={e => { e.preventDefault(); void perform(() => load()); }}>
+            <label>{t("Staff access key", "スタッフ専用キー")}<input autoComplete="off" type="password" value={staffKey} onChange={e => setStaffKey(e.target.value)} disabled={busy} /></label>
+            <button type="submit" disabled={busy || !staffKey}>{t("Connect", "接続")}</button>
+          </form>
+        ) : (
+          <>
+            <div className="toolbar">
+              <button className="secondary" disabled={busy} onClick={() => { setStaffKey(""); setKeys(null); setNext(null); setIssued(""); setLabel(""); setMessage(""); }}>{t("Sign out", "ログアウト")}</button>
+              <button className="secondary" disabled={busy} onClick={() => void perform(() => load())}>{t("Refresh", "更新")}</button>
+            </div>
+            <form onSubmit={e => { e.preventDefault(); void issue(); }}>
+              <label>{t("Application label (no personal information)", "アプリケーション名（個人情報は入力しないでください）")}<input maxLength={80} value={label} onChange={e => setLabel(e.target.value)} disabled={busy || !!issued} /></label>
+              <button type="submit" disabled={busy || !label.trim() || !!issued}>{t("Issue API key", "APIキーを発行")}</button>
+            </form>
+            {issued && (
+              <div className="panel" aria-live="polite">
+                <p>{t("This key is shown only now. Copy it and share it privately with its intended recipient.", "キーは今回のみ表示します。コピーして対象者に安全な方法で共有してください。")}</p>
+                <div className="receipt-row">
+                  <code className="break">{issued}</code>
+                  <CopyButton value={issued} label={t("Copy key", "キーをコピー")} copiedLabel={t("Copied", "コピーしました")} failedLabel={t("Copy failed", "コピー失敗")} failedHint={t("Select and copy the key manually.", "手動でキーをコピーしてください。")} />
+                </div>
+                <button className="secondary" disabled={busy} onClick={() => setIssued("")}>{t("Hide key", "キーを非表示")}</button>
+              </div>
+            )}
+            <h3>{t("Issued keys", "発行済みキー")}</h3>
+            {!keys.length && <p>{t("No keys on this page.", "このページにキーはありません。")}</p>}
+            {keys.map(row => (
+              <div className="panel" key={row.id}>
+                <strong>{row.label}</strong>
+                <p>{row.created_at} · {row.revoked_at ? t("Revoked", "失効済み") : t("Active", "有効")}</p>
+                {!row.revoked_at && <button className="secondary" disabled={busy} onClick={() => void revoke(row.id)}>{t("Revoke", "失効")}</button>}
+              </div>
+            ))}
+            {next && <button className="secondary" disabled={busy} onClick={() => void perform(() => load(next))}>{t("Next keys", "次のキー")}</button>}
+          </>
+        )}
+        {message && <p role="alert">{message}</p>}
+      </section>
+    </>
+  );
+}
+
 function Admin({ lang }: { lang: Lang }) {
   const t = (a: string, b: string) => text(lang, a, b);
   const [key, K] = useState(""),
