@@ -1,3 +1,4 @@
+import { publicApi } from "./public-api.ts";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import {
   validate,
@@ -328,6 +329,7 @@ async function route(r: Request, e: Env) {
     p = u.pathname,
     db = e.DB,
     m = r.method;
+  if (p === "/api/v1" || p.startsWith("/api/v1/")) return publicApi(r, db);
   const origin = r.headers.get("Origin");
   if (
     m !== "GET" &&
