@@ -11,6 +11,7 @@ database_id = "26e815d8-a948-44be-a145-82e91ed86881"
 [vars]
 PUBLIC_ORIGIN = "https://openbrickmass.pages.dev"
 UNKNOWN_LIMIT = "50"
+PUBLIC_KEY_ISSUANCE_ENABLED = "1"
 
 # Approximate per-location native limits; no database writes for API reads.
 # Namespace IDs must be unique within the account; verify before deployment.
@@ -30,3 +31,15 @@ simple = { limit = 120, period = 60 }
 name = "API_SHARED_LIMIT"
 namespace_id = "60421004"
 simple = { limit = 600, period = 60 }
+
+[[ratelimits]]
+name = "API_ISSUE_IP_LIMIT"
+namespace_id = "60421005"
+simple = { limit = 5, period = 60 }
+[[ratelimits]]
+name = "API_ISSUE_SHARED_LIMIT"
+namespace_id = "60421006"
+simple = { limit = 60, period = 60 }
+
+[triggers]
+crons = ["15 0 * * *"]

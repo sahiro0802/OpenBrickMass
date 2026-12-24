@@ -11,11 +11,23 @@ with sync_playwright() as p:
     errors=[]; writes=[]
     api_keys=[]
     fixture_key="obm_"+"a"*64
+    self_key="obm_"+"b"*64
     page.on('pageerror', lambda e: errors.append(str(e)))
     def route(r):
         parsed=urlsplit(r.request.url); path=parsed.path; query=parse_qs(parsed.query)
         if parsed.hostname!='obm.test':
             r.abort();return
+        if path=='/api/keys/issue':
+            assert r.request.method=='POST'
+            assert 'x-obm-staff-token' not in r.request.headers
+            assert r.request.post_data_json=={'token':'local-preview'}
+            writes.append(path)
+            r.fulfill(status=201,json={'api_key':self_key,'expires_at':'2027-03-24T10:00:00Z'});return
+        if path=='/api/keys/revoke':
+            assert r.request.method=='POST' and r.request.headers.get('x-obm-api-key')==self_key
+            assert r.request.post_data_json=={}
+            writes.append(path)
+            r.fulfill(json={'ok':True});return
         if path=='/api/admin/api-keys':
             if r.request.headers.get('x-obm-staff-token')!='fixture-only':
                 r.fulfill(status=403,json={'error':'Forbidden'});return
@@ -32,7 +44,7 @@ with sync_playwright() as p:
         if path.startswith('/api/'):
             if r.request.method=='POST':
                 writes.append(path);r.fulfill(json={'ok':True});return
-            value={'visible':False} if path=='/api/stats' else {'local':True,'siteKey':'','photos':False} if path=='/api/config' else []
+            value={'visible':False} if path=='/api/stats' else {'local':True,'siteKey':'','photos':False,'selfServiceKeys':True} if path=='/api/config' else []
             if path=='/api/admin/queue':
                 state=query.get('status',['pending'])[0]
                 n=int(query.get('page',['1'])[0])
@@ -59,6 +71,19 @@ with sync_playwright() as p:
     assert page.evaluate('window.obmNavigationMarker')==1
     page.get_by_role('link',name='API',exact=True).click()
     page.get_by_role('heading',name='API & keys',exact=True).wait_for()
+    page.get_by_role('button',name='Generate free API key',exact=True).click()
+    page.get_by_text(self_key,exact=True).wait_for()
+    assert page.get_by_role('button',name='Generate free API key',exact=True).count()==0
+    assert page.evaluate("(key) => !Object.values(localStorage).includes(key) && !Object.values(sessionStorage).includes(key)",self_key)
+    page.get_by_role('button',name='Hide key',exact=True).click()
+    assert page.get_by_text(self_key,exact=True).count()==0
+    page.get_by_text('Revoke your self-issued key',exact=True).click()
+    page.get_by_label('API key to revoke',exact=True).fill(self_key)
+    page.once('dialog',lambda dialog: dialog.accept())
+    page.get_by_role('button',name='Revoke my key',exact=True).click()
+    page.get_by_text('Revocation processed if the key was self-issued and active.',exact=True).wait_for()
+    assert writes==['/api/keys/issue','/api/keys/revoke']
+    writes.clear()
     page.get_by_label('Staff access key').fill('bad-fixture')
     page.get_by_role('button',name='Connect').click()
     page.get_by_role('alert').wait_for()
@@ -115,4 +140,4 @@ with sync_playwright() as p:
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
     assert not errors,errors
     browser.close()
-print('PASS: SPA navigation, search reset, admin filters/paging, three confirmation cancellations, Japanese form, mobile overflow, CSP, no JS errors (stub API)')
+print('PASS: self-service key issuance/revocation, SPA navigation, search reset, admin filters/paging, three confirmation cancellations, Japanese form, mobile overflow, CSP, no JS errors (stub API)')

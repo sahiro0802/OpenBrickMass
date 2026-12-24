@@ -1,6 +1,6 @@
 # OpenBrickMass Public API v1 / 公開API
 Read-only, anonymous or optional free-key access to approved, independently measured weights.
-Production base URL (after deployment): `https://openbrickmass.pages.dev/api/v1`.
+Production base URL: `https://openbrickmass.pages.dev/api/v1`.
 The existing website endpoints remain compatible. The public data is CC0-1.0;
 see [DATA_LICENSE.md](../DATA_LICENSE.md). Never treat estimates as measured data.
 
@@ -16,6 +16,11 @@ APIキーなしでも利用できます。任意の無料キーで上限を引�
 | /parts/{part_id} | Approved measurements of one part (case-insensitive input) |
 | /stats | Same global statistics policy as the website: counts only at 100 approved measurements |
  
+Optional free keys: [Get a key without logging in](https://openbrickmass.pages.dev/developers).
+Self-issued keys are valid for 90 days; issue and revoke on the same page.
+See [hybrid API details](HYBRID_API.md) for anti-abuse and retention rules.
+Keys are not required to fetch static or anonymous data.
+
 Machine-readable contract: [OpenAPI 3.1](../public/openapi.json)
 (hosted at `/openapi.json` once Pages is deployed).
 Legacy full JSON/CSV exports remain available at `/api/export.json` and `/api/export.csv`.

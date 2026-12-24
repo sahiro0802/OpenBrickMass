@@ -1,3 +1,4 @@
+import { publicKeyAction, issuanceReady, cleanSelfServiceKeys, type SelfServiceEnv } from "./self-service-keys.ts";
 import { checkApiAccess, manageApiKeys, type ApiAccessEnv } from "./api-access.ts";
 import { publicApi } from "./public-api.ts";
 import { createRemoteJWKSet, jwtVerify } from "jose";
@@ -9,7 +10,7 @@ import {
   jpegSafe,
   partPattern,
 } from "./core.ts";
-interface Env extends ApiAccessEnv {
+interface Env extends ApiAccessEnv, SelfServiceEnv {
   DB: D1Database;
   PUBLIC_ORIGIN: string;
   UNKNOWN_LIMIT: string;
@@ -347,9 +348,11 @@ async function route(r: Request, e: Env) {
     !(e.LOCAL_DEV === "1" && /^http:\/\/localhost:\d+$/.test(origin))
   )
     return err("Origin denied", 403);
+  if (p === "/api/keys/issue" || p === "/api/keys/revoke") return publicKeyAction(r,e);
   if (p === "/api/config")
     return json({
       siteKey: e.TURNSTILE_SITE_KEY ?? "",
+      selfServiceKeys: issuanceReady(e),
       local: e.LOCAL_DEV === "1",
       photos: storageReady(e),
       license: "CC0-1.0",
@@ -905,6 +908,9 @@ async function route(r: Request, e: Env) {
   return err("Not found", 404);
 }
 export default {
+  async scheduled(_event: ScheduledController, e: Env) {
+    await cleanSelfServiceKeys(e);
+  },
   async fetch(r: Request, e: Env) {
     try {
       return await route(r, e);
