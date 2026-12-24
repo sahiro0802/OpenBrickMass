@@ -43,13 +43,12 @@ Keys are random 256-bit tokens; only SHA-256 digests are persisted. Use non-PII
 application labels. Maximum 1,000 active keys. No per-request D1 writes. A keyed
 read performs one indexed key lookup; anonymous reads don't look up keys.
 
-## Static distribution for Rigza and other clients
+## Static distribution for client applications
 
-The proposed production origin is `https://openbrickmass-data.pages.dev`
-(not provisioned until deployment). This **separate Pages project has no
+The production origin is `https://openbrickmass-data.pages.dev`. This **separate Pages project has no
 Functions or Workers**, so client static downloads do not invoke the existing
 site's catch-all middleware, the API Worker, or D1. No R2/KV or paid resources.
-Do not embed the publisher's key in Rigza or any distributed client.
+Do not embed the publisher's key in any distributed client.
 
 - GET /manifest.json: version, license, full chunk descriptors and optional
   delta from immediately previous published version.
@@ -92,7 +91,7 @@ Do not embed the publisher's key in Rigza or any distributed client.
    (least privilege Pages deploy token). Never expose these values publicly.
 4. After merging, set repository variable OBM_STATIC_PUBLISH_ENABLED=true.
    Run Publish static dataset workflow on main with bootstrap=true for first
-   publish. Subsequent scheduled jobs use live version check and delta.
+   publish (set create_project=true only if the dedicated project does not yet exist). Subsequent scheduled jobs use live version check and delta.
    If publication fails, repair then retry; previous deployment stays served.
 5. Verify anonymous access and gzip integrity, confirm static requests do not
    invoke Workers/Pages Functions. Monitor quotas and job/deployment history.
