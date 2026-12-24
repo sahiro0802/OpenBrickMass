@@ -1,7 +1,13 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {DatabaseSync} from "node:sqlite";
-import {readFileSync} from "node:fs";
+import {readFileSync,mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {fileURLToPath} from "node:url";
+import {createRequire} from "node:module";
+import {spawnSync} from "node:child_process";
+import {buildSync} from "esbuild";
 import {publicKeyAction,sourceNetwork,verifyIssueChallenge,cleanSelfServiceKeys,issuanceReady} from "../worker/self-service-keys.ts";
 import {checkApiAccess,manageApiKeys} from "../worker/api-access.ts";
 function setup(){
@@ -92,7 +98,8 @@ test("Turnstile success requires exact hostname and action, HTTP success and no 
   const {e}=setup();
   const mock=(v,status=200)=>async(url,options)=>{
     assert.equal(url,"https://challenges.cloudflare.com/turnstile/v0/siteverify");
-    assert.equal(options.method,"POST");assert.equal(options.redirect,"error");
+    assert.equal(options.method,"POST");assert.equal(options.redirect,"manual");
+    assert.equal(new Headers(options.headers).get("Content-Type"),"application/x-www-form-urlencoded");
     assert.equal(options.body.get("response"),"fixture-challenge");
     return Response.json(v,{status});
   };
@@ -101,7 +108,48 @@ test("Turnstile success requires exact hostname and action, HTTP success and no 
   for(const x of [{...v,hostname:"other.test"},{...v,action:"submission"},{...v,success:false},{...v,action:undefined}])
     assert.equal(await verifyIssueChallenge(e,"fixture-challenge",mock(x)),false);
   assert.equal(await verifyIssueChallenge(e,"fixture-challenge",mock(v,500)),false);
+  assert.equal(await verifyIssueChallenge(e,"fixture-challenge",mock(v,302)),false);
   assert.equal(await verifyIssueChallenge(e,"fixture-challenge",async()=>{throw Error("offline")}),false);
+});
+test("Siteverify request works inside workerd with the production compatibility date",()=>{
+  const dir=mkdtempSync(join(tmpdir(),"obm-siteverify-"));
+  try {
+    const date=readFileSync(new URL("../wrangler.toml",import.meta.url),"utf8").match(/compatibility_date\s*=\s*"([^"]+)"/)?.[1];
+    assert.ok(date);
+    buildSync({
+      stdin:{contents:`
+        import {verifyIssueChallenge} from "./worker/self-service-keys.ts";
+        const env={PUBLIC_ORIGIN:"https://example.test",TURNSTILE_SECRET:"fixture-secret"};
+        export default {async test(){
+          const valid={success:true,hostname:"example.test",action:"api_key_issue"};
+          let called=0;
+          const mock=(status)=>async(url,init)=>{
+            // The actual old Workers runtime rejects unsupported Fetch options here.
+            const req=new Request(url,init);
+            if(req.redirect!=="manual" || req.method!=="POST" ||
+               req.headers.get("Content-Type")!=="application/x-www-form-urlencoded")
+              throw Error("unsafe Siteverify request");
+            const body=new URLSearchParams(await req.text());
+            if(body.get("secret")!=="fixture-secret" || body.get("response")!=="fixture-challenge")
+              throw Error("invalid form body");
+            called++;
+            return Response.json(valid,{status});
+          };
+          if(!await verifyIssueChallenge(env,"fixture-challenge",mock(200)))
+            throw Error("valid Siteverify response rejected");
+          if(await verifyIssueChallenge(env,"fixture-challenge",mock(302)))
+            throw Error("redirected Siteverify response accepted");
+          if(called!==2)throw Error("request construction failed");
+        }};
+      `,resolveDir:fileURLToPath(new URL("..",import.meta.url)),loader:"ts"},
+      bundle:true,format:"esm",outfile:join(dir,"index.js")
+    });
+    writeFileSync(join(dir,"wrangler.json"),JSON.stringify({name:"turnstile_runtime_test",main:"index.js",compatibility_date:date,no_bundle:true}));
+    const require=createRequire(import.meta.url);
+    const workerd=require.resolve("workerd/bin/workerd");
+    const run=spawnSync(workerd,["test",join(dir,"wrangler.json")],{encoding:"utf8",timeout:20000});
+    assert.equal(run.status,0,run.error?.message??run.stdout+run.stderr);
+  } finally {rmSync(dir,{recursive:true,force:true});}
 });
 test("capacity reserves room for admin, expiry enforced, admin keys unaffected, cleanup bounded",async()=>{
   const {db,e,issue,read,revoke}=setup();
