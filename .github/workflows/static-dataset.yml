@@ -6,6 +6,10 @@ on:
         description: "Initial publish or repair: generate a full snapshot"
         type: boolean
         default: false
+      create_project:
+        description: "One-time creation of the dedicated static Pages project (must not exist)"
+        type: boolean
+        default: false
   schedule:
     - cron: "17 */6 * * *"
 permissions:
@@ -35,6 +39,12 @@ jobs:
           else
             python3 scripts/publish_dataset.py --out static-dist
           fi
+      - name: Create dedicated Pages project once
+        if: inputs.create_project && inputs.bootstrap && hashFiles('static-dist/manifest.json') != ''
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN }}
+        run: npx wrangler pages project create openbrickmass-data --production-branch main
       - name: Deploy static-only Pages project
         if: hashFiles('static-dist/manifest.json') != ''
         env:
