@@ -53,3 +53,24 @@ jobs:
         run: |
           cd "$RUNNER_TEMP"
           "$GITHUB_WORKSPACE/node_modules/.bin/wrangler" pages deploy "$GITHUB_WORKSPACE/static-dist" --project-name openbrickmass-data --branch main
+      - name: Verify publicly served snapshot
+        if: inputs.bootstrap || hashFiles('static-dist/manifest.json') != ''
+        run: |
+          python3 - <<'PY'
+          import json, time
+          from scripts.publish_dataset import Client, read_previous
+          client = Client("")
+          for attempt in range(5):
+              try:
+                  manifest = json.loads(client.static("manifest.json"))
+                  version, rows = read_previous(client, manifest)
+                  if __import__("pathlib").Path("static-dist/manifest.json").exists():
+                      expected = json.loads(__import__("pathlib").Path("static-dist/manifest.json").read_text())
+                      assert manifest == expected, "Public manifest has not propagated"
+                  print(f"Public snapshot verified: {version}, {len(rows)} approved measurements")
+                  break
+              except Exception:
+                  if attempt == 4:
+                      raise
+                  time.sleep(15)
+          PY
