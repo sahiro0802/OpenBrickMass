@@ -558,6 +558,9 @@ test("route status, canonical trailing slash, and route-specific metadata", asyn
   const guide = await run("/guide");
   assert.equal(guide.status,200);
   assert.match(await guide.text(),/Measurement guide/);
+  const developers = await run("/developers");
+  assert.equal(developers.status,200);
+  assert.match(await developers.text(),/API & keys/);
   assert.equal((await run("/DATABASE")).status,404);
 });
 
