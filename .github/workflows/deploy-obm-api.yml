@@ -56,3 +56,8 @@ jobs:
           curl --fail --silent --show-error --retry 3 --retry-all-errors https://openbrickmass.pages.dev/api/v1/health | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["status"] == "ok" and x["schema_version"] == 1'
           curl --fail --silent --show-error https://openbrickmass.pages.dev/api/v1/dataset/version | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["schema_version"] == 1 and x["license"] == "CC0-1.0"'
           curl --fail --silent --show-error https://openbrickmass.pages.dev/api/v1/dataset/changes | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["schema_version"] == 1 and isinstance(x["changes"], list)'
+      - name: Verify self-service configuration without issuing a key
+        run: |
+          curl --fail --silent --show-error https://openbrickmass.pages.dev/api/config | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x["selfServiceKeys"] is True and bool(x["siteKey"]) and not x["local"]'
+          code=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' -X POST -H 'Origin: https://openbrickmass.pages.dev' -H 'Content-Type: application/json' --data '{}' https://openbrickmass.pages.dev/api/keys/issue)
+          test "$code" = 400

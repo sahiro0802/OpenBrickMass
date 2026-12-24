@@ -6,6 +6,7 @@ import { checkApiAccess,manageApiKeys } from "../worker/api-access.ts";
 function setup() {
   const db=new DatabaseSync(":memory:");
   db.exec(readFileSync(new URL("../migrations/0005_api_keys.sql",import.meta.url),"utf8"));
+  db.exec(readFileSync(new URL("../migrations/0006_self_service_keys.sql",import.meta.url),"utf8"));
   let reads=0,writes=0;
   const DB={prepare(sql){return {bind(...args){const s=db.prepare(sql); return {
     async first(){reads++; return s.get(...args)??null},

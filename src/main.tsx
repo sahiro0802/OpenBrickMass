@@ -468,7 +468,7 @@ function Layout() {
         ) : path === "/identify" ? (
           <Identify lang={lang} config={config.data} />
         ) : path === "/developers" ? (
-          <Developers lang={lang} />
+          <Developers lang={lang} config={config.data} />
         ) : path === "/admin" ? (
           <Admin lang={lang} />
         ) : path === "/status" ? (
@@ -996,10 +996,12 @@ function Captcha({
   config,
   onToken,
   lang,
+  action,
 }: {
   config: Row | null;
   onToken: (v: string) => void;
   lang: Lang;
+  action?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -1009,6 +1011,7 @@ function Captcha({
       if (ref.current && window.turnstile && id === undefined)
         id = window.turnstile.render(ref.current, {
           sitekey: config.siteKey,
+          ...(action ? { action } : {}),
           language: lang === "ja" ? "ja" : "en",
           callback: onToken,
           "expired-callback": () => onToken(""),
@@ -1036,7 +1039,7 @@ function Captcha({
     return () => {
       if (id !== undefined) window.turnstile?.remove(id);
     };
-  }, [config, lang]);
+  }, [config, lang, action]);
   return <div ref={ref} />;
 }
 async function convert(f: File) {
@@ -1878,8 +1881,8 @@ function Info({ lang, path }: { lang: Lang; path: string }) {
             </h2>
             <p>
               {t(
-                "Cloudflare Web Analytics collects aggregate traffic and performance metrics without advertising cookies or individual tracking. Cloudflare Turnstile also processes browser and network signals to prevent automated abuse. Cloudflare provides hosting and API processing; private evidence photos are stored in Supabase. We do not sell contributor information.",
-                "Cloudflare Web Analyticsで広告用Cookieや個人追跡を行わず、集約されたアクセス・表示速度を計測します。自動投稿対策としてCloudflare Turnstileがブラウザ・通信情報を処理します。サイトとAPIはCloudflare、非公開の測定写真はSupabaseで管理します。投稿者情報の販売は行いません。",
+                "Cloudflare Web Analytics collects aggregate traffic and performance metrics without advertising cookies or individual tracking. Cloudflare Turnstile also processes browser and network signals to prevent automated abuse, including API key issuance. For self-issued API keys, the service keeps daily keyed network hashes and challenge digests for abuse prevention, deletes them after two UTC calendar days, and stores only API key hashes, not the keys themselves. Cloudflare provides hosting and API processing; private evidence photos are stored in Supabase. We do not sell contributor information.",
+                "Cloudflare Web Analyticsで広告用Cookieや個人追跡を行わず、集約されたアクセス・表示速度を計測します。自動投稿・APIキーの不正発行対策としてCloudflare Turnstileがブラウザ・通信情報を処理します。セルフ発行では日ごとに変わる鍵付きネットワークハッシュと認証トークンのハッシュを不正対策に使い、UTCで2日分を保持して削除します。APIキー本体は保存せず、ハッシュのみ保存します。サイトとAPIはCloudflare、非公開の測定写真はSupabaseで管理します。投稿者情報の販売は行いません。",
               )}
             </p>
             <p>
@@ -1937,7 +1940,77 @@ function Info({ lang, path }: { lang: Lang; path: string }) {
     </>
   );
 }
-function Developers({ lang }: { lang: Lang }) {
+function SelfServiceKeys({ lang, config }: { lang: Lang; config: Row | null }) {
+  const t = (en: string, ja: string) => text(lang, en, ja);
+  const [challenge, setChallenge] = useState("");
+  const [captchaVersion, setCaptchaVersion] = useState(0);
+  const [issued, setIssued] = useState<{api_key:string;expires_at:string}|null>(null);
+  const [revokeKey, setRevokeKey] = useState("");
+  const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
+  const lock = useRef(false);
+  useEffect(() => { setChallenge(""); }, [lang, config]);
+  async function issue(){
+    if(lock.current || issued || !config?.selfServiceKeys || (!config.local && !challenge))return;
+    lock.current=true;setBusy(true);setMessage("");
+    try {
+      const r=await post("/keys/issue",{token:challenge || "local-preview"});
+      if(!/^obm_[a-f0-9]{64}$/.test(r.api_key) || typeof r.expires_at!=="string" || !Number.isFinite(Date.parse(r.expires_at)))throw Error("service_unavailable");
+      setIssued(r);
+    } catch(e:any){
+      const messages:Record<string,[string,string]>={
+        issuance_limit_or_replay:["Issuance limit reached or challenge already used. Try later; anonymous API remains available.","発行上限に達したか認証が再利用されました。時間をおいて再試行してください。匿名APIは引き続き利用できます。"],
+        rate_limited:["Too many requests. Wait at least one minute.","アクセスが多すぎます。1分以上待ってください。"],
+        bot_verification_failed:["Verification failed. Complete the check again.","認証に失敗しました。もう一度認証してください。"]
+      };
+      const m=messages[e.message];
+      setMessage(m?t(...m):t("Key issuance unavailable. Try again later.","キーを発行できませんでした。時間をおいて再試行してください。"));
+    } finally {setChallenge("");setCaptchaVersion(v=>v+1);lock.current=false;setBusy(false);}
+  }
+  async function revoke(){
+    if(lock.current || !/^obm_[a-f0-9]{64}$/.test(revokeKey))return;
+    if(!window.confirm(t("Revoke this self-service key? This cannot be undone.","このセルフ発行キーを失効させますか？元に戻すことはできません。")))return;
+    lock.current=true;setBusy(true);setMessage("");
+    try{
+      await post("/keys/revoke",{},{"X-OBM-API-Key":revokeKey});
+      if(issued?.api_key===revokeKey)setIssued(null);
+      setRevokeKey("");
+      setMessage(t("Revocation processed if the key was self-issued and active.","有効なセルフ発行キーであれば失効しました。"));
+    }catch{setMessage(t("Revocation failed. Try again later.","失効できませんでした。時間をおいて再試行してください。"));}
+    finally{lock.current=false;setBusy(false);}
+  }
+  return (
+    <section className="panel">
+      <h2>{t("Get a free API key", "無料APIキーを発行")}</h2>
+      <p>{t("No signup, email or personal details needed. Complete the bot check to get a key valid for 90 days. Issuance limits apply: up to two keys per network source per UTC day and 100 across the service per day, subject to capacity.", "ログイン・メールアドレス・個人情報は不要です。ボット確認を完了すると90日間有効なキーが発行されます。発行上限はネットワーク単位でUTC1日2件、サービス全体で1日100件（空き容量に応じます）。")}</p>
+      {!config ? <p role="status">{t("Checking issuance availability…","発行状況を確認中…")}</p> : !config.selfServiceKeys ? <p role="status">{t("Self-service issuance is temporarily unavailable. Anonymous API and static downloads still work.","セルフ発行は一時的に利用できません。匿名APIと静的データは引き続き利用できます。")}</p> : !issued ? (
+        <form onSubmit={e=>{e.preventDefault();void issue();}}>
+          <Captcha key={captchaVersion} config={config} onToken={setChallenge} lang={lang} action="api_key_issue" />
+          <button type="submit" disabled={busy || (!config.local&&!challenge)}>{busy?t("Issuing…","発行中…"):t("Generate free API key","無料APIキーを発行")}</button>
+        </form>
+      ) : (
+        <div className="panel" aria-live="polite">
+          <p>{t("Save this key now. It is displayed once and cannot be recovered. Never put it in publicly distributed software.","今すぐキーを保存してください。一度しか表示されず、再取得はできません。公開配布するソフトウェアに埋め込まないでください。")}</p>
+          <div className="receipt-row"><code className="break">{issued.api_key}</code>
+            <CopyButton value={issued.api_key} label={t("Copy key","キーをコピー")} copiedLabel={t("Copied","コピーしました")} failedLabel={t("Copy failed","コピー失敗")} failedHint={t("Copy the selected key manually.","選択されたキーを手動でコピーしてください。")} />
+          </div>
+          <p>{t("Expires","有効期限")}: {new Date(issued.expires_at).toISOString().slice(0,19).replace("T"," ")} UTC</p>
+          <button className="secondary" disabled={busy} onClick={()=>setIssued(null)}>{t("Hide key","キーを非表示")}</button>
+        </div>
+      )}
+      <details>
+        <summary>{t("Revoke your self-issued key","自分で発行したキーを失効")}</summary>
+        <form onSubmit={e=>{e.preventDefault();void revoke();}}>
+          <label>{t("API key to revoke","失効するAPIキー")}<input type="password" autoComplete="off" spellCheck={false} maxLength={68} value={revokeKey} onChange={e=>setRevokeKey(e.target.value)} disabled={busy} /></label>
+          <button type="submit" className="secondary" disabled={busy||!/^obm_[a-f0-9]{64}$/.test(revokeKey)}>{t("Revoke my key","自分のキーを失効")}</button>
+        </form>
+      </details>
+      {message && <p role="alert">{message}</p>}
+    </section>
+  );
+}
+
+function Developers({ lang, config }: { lang: Lang; config: Row | null }) {
   const t = (en: string, ja: string) => text(lang, en, ja);
   const [staffKey, setStaffKey] = useState("");
   const [keys, setKeys] = useState<Row[] | null>(null);
@@ -1994,11 +2067,7 @@ function Developers({ lang }: { lang: Lang }) {
           <a href="https://openbrickmass-data.pages.dev/manifest.json">{t("Static dataset", "静的データ")}</a>
         </div>
       </section>
-      <section className="panel">
-        <h2>{t("Free API key", "無料APIキー")}</h2>
-        <p>{t("Keys are issued by project administrators. Contact the maintainers to request one; do not post secrets or personal information in public issues. The public API and bulk downloads remain available without a key.", "キーは運営管理者が発行します。必要な場合は運営へ発行を依頼してください。公開Issueに秘密情報や個人情報を書かないでください。匿名APIと一括ダウンロードはキーなしで利用できます。")}</p>
-        <a href="https://github.com/sahiro0802/OpenBrickMass">{t("Project repository", "プロジェクトのGitHub")}</a>
-      </section>
+      <SelfServiceKeys lang={lang} config={config} />
       <section className="panel">
         <h2>{t("Issue and manage API keys", "APIキーの発行・管理")}</h2>
         <p>{t("Owner and admin only. Staff credentials and newly issued keys are not saved in browser storage.", "オーナー・管理者専用です。スタッフキーと発行したキーはブラウザのストレージに保存しません。")}</p>
@@ -2032,7 +2101,7 @@ function Developers({ lang }: { lang: Lang }) {
             {keys.map(row => (
               <div className="panel" key={row.id}>
                 <strong>{row.label}</strong>
-                <p>{row.created_at} · {row.revoked_at ? t("Revoked", "失効済み") : t("Active", "有効")}</p>
+                <p>{row.created_at} · {row.revoked_at ? t("Revoked", "失効済み") : row.expires_at && Date.parse(row.expires_at.replace(" ", "T")+"Z") <= Date.now() ? t("Expired", "期限切れ") : t("Active", "有効")} {row.expires_at && <span>· {t("Expires", "有効期限")}: {row.expires_at} UTC</span>}</p>
                 {!row.revoked_at && <button className="secondary" disabled={busy} onClick={() => void revoke(row.id)}>{t("Revoke", "失効")}</button>}
               </div>
             ))}

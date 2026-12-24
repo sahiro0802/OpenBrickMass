@@ -3,7 +3,7 @@
 ## Public dynamic API
 All v1 GET endpoints are available without accounts or API keys. Optional free
 keys are sent only via the `X-OBM-API-Key` header. Do not use query parameters
-for secrets. Invalid/revoked supplied keys return 401 (no silent anonymous
+for secrets. Invalid/revoked/expired supplied keys return 401 (no silent anonymous
 fallback). Limits return 429 with Retry-After: 60. Missing production limiter
 configuration returns 503. Existing public measurement/catalog/statistics/export
 routes share protection to avoid bypassing the v1 rate limits.
@@ -26,11 +26,31 @@ plan; do not upgrade automatically.
 
 ## Free key issuance and revocation
 
-Initially administrator-issued, not public self-registration. No new public
-accounts, email storage or identity tracking. Administrators may issue a key to
-a developer who requests one, or to the static publisher. Use the existing
-authorized staff mechanism (e.g. X-OBM-Staff-Token). Only owner/admin can manage
-keys; ordinary contributor receipts and public keys cannot do so.
+Free self-service issuance is available at https://openbrickmass.pages.dev/developers.
+No account, email or personal details are requested. Complete Turnstile with the
+`api_key_issue` action. The same-origin POST /api/keys/issue accepts JSON
+`{"token":"<Turnstile token>"}` and returns 201 with api_key and expires_at,
+shown once. Keys expire after 90 days and cannot be recovered. Users can revoke
+their self-issued key via POST /api/keys/revoke with an empty JSON object and
+the X-OBM-API-Key header. It returns a uniform success response, including for
+unknown keys, and never revokes administrator-issued keys.
+
+Abuse controls: 5 issuance/revocation attempts per source per minute and 60
+shared per location (approximate native limiters); 2 successful issues per
+IP/IPv6 /64 per UTC day, 100 across the service per UTC day, 900 active
+self-issued keys and 1,000 active keys overall (D1 transactional limits).
+Turnstile server validation checks hostname/action, and a unique challenge
+digest prevents concurrent replay. No raw IP, email, plaintext key or raw
+challenge is stored. Daily HMAC source hashes and challenge digests are
+cleaned by a daily UTC cron (today and yesterday retained); expired/revoked
+self-issued key hashes are removed after 30 days. This is not a global
+request-budget guarantee; distributed attackers may still consume free quota.
+Operators can disable issuance with PUBLIC_KEY_ISSUANCE_ENABLED=0 and deploy
+without disabling reads or self-revocation.
+
+Owner/admin can also issue and revoke keys via the existing staff mechanism.
+Administrative keys have no automatic expiry and preserve the dedicated static
+publisher's behavior.
 
 POST /api/admin/api-keys (JSON body):
 - `{"action":"issue","label":"developer application"}`: returns 201 with
@@ -81,8 +101,8 @@ Do not embed the publisher's key in any distributed client.
 
 ### Production setup (operator approval required)
 1. Confirm Cloudflare account remains Workers/Pages Free. Confirm four namespace
-   IDs in wrangler.toml are unused, adjust if needed. Apply D1 migrations 0004,
-   0005 after backup, deploy existing Worker and Pages, smoke test dynamic routes.
+   IDs in wrangler.toml are unused, adjust if needed. Apply pending D1 migrations (including 0006)
+   after backup, deploy existing Worker and Pages, smoke test dynamic routes.
 2. Create an independent static-only Cloudflare Pages project named
    openbrickmass-data (verify name availability). Do not connect Functions or
    deploy PRs there. Ensure it serves the intended public hostname.

@@ -32,6 +32,7 @@ function setup(overrides = {}) {
   );
   db.exec(readFileSync(new URL("../migrations/0004_public_dataset.sql", import.meta.url), "utf8"));
   db.exec(readFileSync(new URL("../migrations/0005_api_keys.sql", import.meta.url), "utf8"));
+  db.exec(readFileSync(new URL("../migrations/0006_self_service_keys.sql", import.meta.url), "utf8"));
   const prepare = (sql) => ({
     bind(...args) {
       const s = db.prepare(sql);
@@ -604,4 +605,12 @@ test("admin API key issuance and revocation integrates with worker router",async
   assert.equal(keys.keys[0].id,key.id);
   assert.equal(keys.keys[0].token_hash,undefined);
   assert.equal((await req("/admin/api-keys",{method:"POST",admin:true,body:{action:"revoke",id:key.id}})).status,200);
+});
+
+test("self-service endpoints are routed and fail closed without production configuration",async()=>{
+  const {req}=setup();
+  const config=await (await req("/config")).json();
+  assert.equal(config.selfServiceKeys,false);
+  assert.equal((await req("/keys/issue")).status,405);
+  assert.equal((await req("/keys/issue",{method:"POST",body:{token:"fixture"}})).status,403);
 });

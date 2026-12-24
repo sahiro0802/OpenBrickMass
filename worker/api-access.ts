@@ -50,7 +50,7 @@ export async function checkApiAccess(r: Request, e: ApiAccessEnv): Promise<Respo
     const token=r.headers.get(keyHeader);
     if (!token || !tokenPattern.test(token)) return invalid();
     const digest=await hash(token);
-    const row=await e.DB.prepare("SELECT id FROM public_api_keys WHERE token_hash=? AND revoked_at IS NULL").bind(digest).first<{id:string}>();
+    const row=await e.DB.prepare("SELECT id FROM public_api_keys WHERE token_hash=? AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP)").bind(digest).first<{id:string}>();
     if (!row) return invalid();
     if (e.API_KEY_LIMIT && !(await e.API_KEY_LIMIT.limit({key:row.id})).success) return limited();
     return null;
@@ -64,7 +64,7 @@ export async function manageApiKeys(r:Request, db:D1Database, role:string) {
   if (r.method==="GET") {
     const after=u.searchParams.get("after")??"";
     if(after && !/^[a-f0-9-]{36}$/.test(after)) return adminJson({error:"Invalid cursor"},400);
-    const rows=(await db.prepare("SELECT id,label,created_at,revoked_at FROM public_api_keys WHERE id>? ORDER BY id LIMIT 101").bind(after).all<{id:string}>()).results;
+    const rows=(await db.prepare("SELECT id,label,created_at,revoked_at,issued_via,expires_at FROM public_api_keys WHERE id>? ORDER BY id LIMIT 101").bind(after).all<{id:string}>()).results;
     const page=rows.slice(0,100);
     return adminJson({keys:page,next_cursor:rows.length>100?page.at(-1)!.id:null});
   }
@@ -76,7 +76,7 @@ export async function manageApiKeys(r:Request, db:D1Database, role:string) {
     const label=typeof body.label==="string"?body.label.trim():"";
     if (!label || label.length>80 || /[\x00-\x1f\x7f]/.test(label)) return adminJson({error:"Invalid label"},400);
     const token="obm_"+hex(crypto.getRandomValues(new Uint8Array(32))), id=crypto.randomUUID();
-    const result=await db.prepare("INSERT INTO public_api_keys(id,token_hash,label) SELECT ?,?,? WHERE (SELECT count(*) FROM public_api_keys WHERE revoked_at IS NULL)<1000").bind(id,await hash(token),label).run();
+    const result=await db.prepare("INSERT INTO public_api_keys(id,token_hash,label) SELECT ?,?,? WHERE (SELECT count(*) FROM public_api_keys WHERE revoked_at IS NULL AND (expires_at IS NULL OR expires_at>CURRENT_TIMESTAMP))<1000").bind(id,await hash(token),label).run();
     if (!result.meta.changes) return adminJson({error:"Active key capacity reached"},409);
     return adminJson({id,label,api_key:token},201);
   }
